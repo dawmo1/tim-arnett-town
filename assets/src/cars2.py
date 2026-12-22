@@ -65,7 +65,7 @@ def door_text(M, S, Sf, lo, uv, part_l='doorL', part_r='doorR', z=None, t0=None,
             cs = [(sx * 3, ya, zz - h / 2), (sx * 3, yb, zz - h / 2), (sx * 3, yb, zz + h / 2), (sx * 3, ya, zz + h / 2)]
         else:
             cs = [(sx * 3, yb, zz - h / 2), (sx * 3, ya, zz - h / 2), (sx * 3, ya, zz + h / 2), (sx * 3, yb, zz + h / 2)]
-        patch(M, Sf, cs, (-sx, 0, 0), 8, 1, 0.004, 'decal2', part, uvbox=uv)
+        patch(M, Sf, cs, (-sx, 0, 0), 14, 2, 0.0065, 'decal2', part, uvbox=uv)
 
 
 def light_bar(M, S, lo, t=None, wide=1.25):
@@ -195,7 +195,9 @@ def supercar_extra(M, S, Sf, lo):
         return
     slats(M, B, S, [0.888, 0.902, 0.916, 0.93], 0.42)
     yr = y_of(S, S['cabin']['r2'])  # the engine's air scoop on the roof
-    rbox(M, (0, yr + 0.02, B.R(0, yr - 0.1) + 0.012), (0.46, 0.5, 0.1), RU, 'trim', 'cabin', seg=(6, 3), e=0.5)
+    y0, z0 = yr - 0.3, B.R(0, yr - 0.3)
+    pod(M, [(y0, z0 - 0.01, 0.17, 0.085, 0.02, 0.55), (y0 + 0.16, z0 - 0.015, 0.18, 0.09, 0.02, 0.6), (y0 + 0.34, z0 - 0.03, 0.15, 0.06, 0.02, 0.7), (y0 + 0.5, z0 - 0.05, 0.1, 0.02, 0.02, 0.8)], 'paint', 'cabin', n=24, steps=4, cap=(0.0, 0.3))
+    rbox(M, (0, y0 - 0.001, z0 + 0.03), (0.3, 0.066, 0.02), RF, 'tire', 'cabin', seg=(5, 3), e=0.4)
     z = curve(S['sill'], 0) + 0.004
     for sx in M.sides():
         girdle(M, B, B.X.max() * 0.93, z + 0.05, sec_box(-0.1, 0.05, z - 0.02, z - 0.002, 0.007), 'trim', 'bumpF')
@@ -212,15 +214,16 @@ spec('supercar', **base_spec(4.62, 2.0, 1.14, 2.7, 1.02, 0.35, 1.7,
     shdrop=[(0, 0.05), (0.15, 0.07), (0.5, 0.13), (1, 0.1)], tumble=0.1, rr=0.05, noseb=0.14, tailb=0.02, lean_f=0.7, lean_r=0.05, flare=0.045,
     cabin=dict(a=0.27, r1=0.44, r2=0.54, c=0.86, roof=1.14, roofw=0.6, crown=0.025, rcurve=0.9, wcurve=1.2),
     doors=[(0.3, 0.57)], sideglass=[(0.29, 0.56)], cpillar='paint',
-    hood=(0.02, 0.26), trunk=(0.865, 0.985), bumpers=((0.05, 0.42), (0.95, 0.55)),
+    hood=(0.02, 0.26), trunk=(0.865, 0.985), bumpers=((0.05, 0.42), (0.95, 0.62)),
     head=dict(x0=0.5, x1=0.88, z0=0.4, z1=0.44, slant=0.04, wrap=0.6, proj=2),
     tail=dict(x0=0.3, x1=0.9, z0=0.74, z1=0.78, wrap=0.5, bar=True),
     grille=dict(z0=0.2, z1=0.3, w=0.3, bars=1), intake=dict(z0=0.14, z1=0.3, w=0.82),
-    plateF=None, plateR=(0.45, 'bumpR'), exhaust=[(-0.12, 0.05), (0.12, 0.05)],
+    plateF=None, plateR=(0.475, 'bumpR'), exhaust=[(-0.12, 0.05), (0.12, 0.05)],
     st=dict(lampF=[(0.6, 0.45), (1.0, 0.47), (1.42, 0.6), (1.2, 0.6), (0.72, 0.505)], pj0=0.22, pjd=0.15, split=True, grilleP=[(0.2, 0.17), (0.28, 0.2), (0.2, 0.25)],
             intakeP=[(0.94, 0.16), (0.98, 0.33), (0.62, 0.35), (0.34, 0.2), (0.36, 0.165)], grillS='mesh', ring=False, badgez=0.42, quarter=0.1, scoop=0.03, crease=0.9, lowR=0.21, bulge=-0.022, hoodedge=0.03,
             cuts=[(0.29, 0.4, 0.6, 0.2, 0.045, 1, 0.2), (0.66, 0.66, 0.97, 0.71, 0.018, -1, 0.14)],
-            lampR=[(0.4, 0.66), (1.0, 0.67), (1.2, 0.77), (0.4, 0.735)], vents=[([(0.585, 0.3), (0.655, 0.38), (0.668, 0.72), (0.6, 0.62)], 'body')]),
+            lampR=[(0.0, 0.685), (1.0, 0.68), (1.22, 0.765), (0.0, 0.735)], plateRec=False,
+            tailpanel=dict(P=[(0.6, 0.35), (0.8, 0.44), (0.76, 0.6)], part='bumpR', slats=5, rev=[(0.46, 0.6, 0.41, 0.435)]), vents=[([(0.585, 0.3), (0.655, 0.38), (0.668, 0.72), (0.6, 0.62)], 'body')]),
     floor=0.15, hip=0.33, seat_x=0.4, recline=28, roof_m='trim', apillar='trim', noantenna=True, extra=supercar_extra))
 
 
@@ -439,7 +442,7 @@ def sheriff_extra(M, S, Sf, lo):
 # --- police utility (Explorer Interceptor class): the SUV with the kit
 spec('policesuv', **derive('suv', two_tone=True, apillar='paint', extra=policesuv_extra))
 # --- pursuit coupe (Mustang / Camaro police package class): the muscle coupe with the kit
-spec('interceptor', **derive('muscle', two_tone=True, extra=interceptor_extra, exhaust=[(-0.6, 0.048), (0.6, 0.048)]))
+spec('interceptor', **derive('muscle', two_tone=True, stripes=False, extra=interceptor_extra, exhaust=[(-0.6, 0.048), (0.6, 0.048)]))
 # --- county sheriff (Tahoe PPV class): 5.35 x 2.05 x 1.93 m, wheelbase 2.95 m (+ the longer body)
 spec('sheriff', **derive('suv', L=5.35, W=2.05, H=1.93, wb=3.07, fo=0.98, r=0.4, track=1.74, two_tone=True,
     belt=[(0, 0.9), (0.015, 1.0), (0.05, 1.06), (0.12, 1.1), (0.2, 1.13), (0.3, 1.17), (0.6, 1.2), (0.9, 1.22), (0.97, 1.21), (0.995, 1.15), (1, 1.07)],

@@ -1836,10 +1836,10 @@ SEDAN = base_spec(4.86, 1.84, 1.445, 2.82, 0.97, 0.334, 1.59,
     tail=dict(x0=0.5, x1=0.86, z0=0.79, z1=0.88, wrap=0.6, bar=True),
     grille=dict(z0=0.35, z1=0.63, w=0.46, bars=6),
     intake=dict(z0=0.25, z1=0.31, w=0.55, fog=(0.72, 0.4)),
-    plateF=(0.4, 'bumpF'), plateR=(0.62, 'bumpR'),
+    plateF=(0.375, 'bumpF'), plateR=(0.62, 'bumpR'),
     exhaust=[(-0.62, 0.036), (0.62, 0.036)],
     st=dict(lampF=[(0.5, 0.6), (0.98, 0.65), (1.2, 0.755), (1.02, 0.752), (0.56, 0.69)], grilleP=[(0.3, 0.345), (0.46, 0.47), (0.43, 0.64)], ring=False, gr=0.045, grillS='bars', barw=0.012,
-            intakeP=[(0.58, 0.255), (0.62, 0.285), (0.58, 0.31)], lampR=[(0.42, 0.79), (0.98, 0.76), (1.14, 0.885), (0.42, 0.875)], chrome=True, lean=0.09, rrf=0.06))
+            intakeP=[(0.58, 0.255), (0.62, 0.285), (0.58, 0.31)], badgez=0.565, lampR=[(0.42, 0.79), (0.98, 0.76), (1.14, 0.885), (0.42, 0.875)], chrome=True, lean=0.09, rrf=0.06))
 
 
 def sedan_like(**kw):
@@ -2046,7 +2046,7 @@ def muscle_extra(M, S, Sf, lo):
         return
     h0, h1 = S['hood']
     ya, yb = y_of(S, h0 + 0.14), y_of(S, h1 - 0.03)
-    swell(M, S['_B'], 0.3, ya, yb, 0.055, 'paint', 'hood', nose=0.05)  # the scoop
+    swell(M, S['_B'], 0.27, ya, yb, 0.085, 'paint2' if S.get('stripes') else 'paint', 'hood', front='tire', nose=0.04)  # the scoop
 
 
 def sports_extra(M, S, Sf, lo):
@@ -2146,18 +2146,19 @@ spec('minivan', **base_spec(5.21, 1.99, 1.77, 3.0, 1.0, 0.37, 1.73,
 
 # muscle coupe (Challenger class): 5.02 x 1.92 x 1.45 m, wheelbase 2.95 m, 245/45R20
 spec('muscle', **base_spec(5.0, 1.93, 1.42, 2.95, 0.97, 0.36, 1.62,
-    belt=[(0, 0.72), (0.012, 0.79), (0.04, 0.84), (0.1, 0.86), (0.25, 0.9), (0.36, 0.94), (0.6, 0.98), (0.85, 1.0), (0.96, 1.0), (0.99, 0.95), (1, 0.88)],
+    belt=[(0, 0.72), (0.012, 0.79), (0.04, 0.84), (0.1, 0.86), (0.25, 0.9), (0.36, 0.94), (0.6, 0.965), (0.74, 1.01), (0.85, 1.03), (0.96, 1.02), (0.99, 0.96), (1, 0.88)],
     sill=[(0, 0.32), (0.05, 0.22), (0.13, 0.16), (0.87, 0.16), (0.95, 0.24), (1, 0.34)],
-    plan=[(0, 0.9), (0.015, 0.96), (0.05, 0.99), (0.15, 1), (0.85, 1), (0.95, 0.985), (0.99, 0.95), (1, 0.92)],
-    shdrop=[(0, 0.08), (0.15, 0.11), (1, 0.11)], tumble=0.06, rr=0.05, noseb=0.02, tailb=0.02, lean_f=-0.1, lean_r=0.0, flare=0.02,
-    cabin=dict(a=0.36, r1=0.51, r2=0.66, c=0.85, roof=1.42, roofw=0.74, crown=0.03, rcurve=1.3),
+    plan=[(0, 0.9), (0.015, 0.95), (0.05, 0.975), (0.18, 0.98), (0.42, 0.94), (0.6, 0.95), (0.76, 1), (0.9, 1), (0.96, 0.975), (0.99, 0.93), (1, 0.9)],
+    shdrop=[(0, 0.08), (0.15, 0.11), (0.6, 0.12), (0.8, 0.15), (1, 0.12)], tumble=0.075, rr=0.05, noseb=0.02, tailb=0.02, lean_f=-0.1, lean_r=0.0, flare=0.035,
+    cabin=dict(a=0.36, r1=0.5, r2=0.64, c=0.885, roof=1.42, roofw=0.72, crown=0.03, rcurve=1.2),
     doors=[(0.4, 0.64)], sideglass=[(0.39, 0.632), (0.645, 0.735)], cpillar='paint',
-    hood=(0.025, 0.35), trunk=(0.855, 0.98), bumpers=((0.04, 0.55), (0.96, 0.62)),
+    hood=(0.025, 0.35), trunk=(0.892, 0.985), bumpers=((0.04, 0.55), (0.96, 0.62)),
     head=dict(round=[(0.62, 0.66, 0.065), (0.78, 0.66, 0.065)], wrap=0.05),
     tail=dict(x0=0.1, x1=0.88, z0=0.84, z1=0.93, wrap=0.25, centre=True),
-    grille=dict(z0=0.56, z1=0.76, w=0.5, bars=2, surround='chrome', bar_m='trim'),
+    grille=dict(z0=0.545, z1=0.775, w=0.89, bars=3, surround='chrome', bar_m='trim', barx=0.5, deep=0.075),
     intake=dict(z0=0.3, z1=0.44, w=0.65), plateF=(0.42, 'bumpF'), plateR=(0.66, 'bumpR'),
-    exhaust=[(-0.6, 0.048), (0.6, 0.048)], hip=0.48, floor=0.24, extra=muscle_extra))
+    exhaust=[(-0.6, 0.048), (0.6, 0.048)], stripes=True,
+    st=dict(duck=0.05, bulge=0.028, ringw=0.02, gr=0.05), hip=0.48, floor=0.24, extra=muscle_extra))
 
 # front-engine sports car (a long hood, the cabin well back, a fastback tail): 4.6 x 1.93 x 1.24 m, wheelbase 2.72 m
 spec('sports', **base_spec(4.6, 1.93, 1.24, 2.72, 1.0, 0.34, 1.65,
@@ -2167,15 +2168,16 @@ spec('sports', **base_spec(4.6, 1.93, 1.24, 2.72, 1.0, 0.34, 1.65,
     shdrop=[(0, 0.05), (0.15, 0.08), (0.5, 0.11), (1, 0.1)], tumble=0.08, rr=0.06, noseb=0.1, tailb=0.03, lean_f=0.3, lean_r=0.1, flare=0.04,
     cabin=dict(a=0.385, r1=0.52, r2=0.625, c=0.93, roof=1.24, roofw=0.63, crown=0.03, rcurve=1.0, wcurve=1.3),
     doors=[(0.415, 0.655)], sideglass=[(0.4, 0.65)], cpillar='paint',
-    hood=(0.02, 0.375), trunk=(0.94, 0.985), bumpers=((0.05, 0.5), (0.95, 0.6)),
+    hood=(0.02, 0.375), trunk=(0.94, 0.985), bumpers=((0.05, 0.5), (0.95, 0.52)),
     head=dict(x0=0.45, x1=0.84, z0=0.5, z1=0.58, slant=0.02, wrap=0.55, proj=3),
     tail=dict(x0=0.48, x1=0.88, z0=0.74, z1=0.8, wrap=0.5),
     grille=dict(z0=0.24, z1=0.5, w=0.42, surround='trim'), intake=dict(z0=0.17, z1=0.22, w=0.7),
-    plateF=None, plateR=(0.5, 'bumpR'), exhaust=[(-0.5, 0.042), (0.5, 0.042), (-0.6, 0.042), (0.6, 0.042)],
+    plateF=None, plateR=(0.665, 'body'), exhaust=[(-0.5, 0.042), (0.5, 0.042), (-0.6, 0.042), (0.6, 0.042)],
     st=dict(lampF=[(0.6, 0.545), (1.02, 0.55), (1.36, 0.68), (1.16, 0.7), (0.7, 0.62)], pj0=0.2, pjd=0.16,
-            grilleP=[(0.42, 0.2), (0.52, 0.3), (0.42, 0.5)], duck=0.04, bulge=0.028, hoodedge=0.04, quarter=0.2,
+            grilleP=[(0.42, 0.2), (0.52, 0.3), (0.42, 0.5)], duck=0.055, bulge=0.028, hoodedge=0.04, quarter=0.2,
             cuts=[(0.36, 0.28, 0.72, 0.4, 0.034, 1, 0.24), (0.36, 0.67, 0.97, 0.7, 0.013, -1, 0.16)],
-            grillS='mesh', ring=True, lampR=[(0.42, 0.72), (0.84, 0.71), (1.12, 0.8), (0.42, 0.785)],
+            grillS='mesh', ring=True, lidz=0.775, plateRec=False,
+            tailpanel=dict(P=[(0.76, 0.575), (0.84, 0.66), (0.8, 0.755)], part='body', rounds=[(0.45, 0.665, 0.06), (0.62, 0.665, 0.06)], rev=[(0.22, 0.34, 0.6, 0.625)]),
             vents=[([(0.355, 0.44), (0.395, 0.46), (0.385, 0.63), (0.345, 0.6)], 'body')], scoop=0.03),
     seat_t=0.56, floor=0.16, hip=0.36, seat_x=0.38, recline=24, extra=sports_extra))
 

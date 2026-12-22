@@ -1123,14 +1123,58 @@ const dentedCars = new Set();
 function pruneDented() { for (const v of dentedCars) if (!v.mesh || !v.mesh.parent || v.exploded) dentedCars.delete(v); }
 function own(m) {
   if (m.userData.pos0) return;
-  m.geometry = m.geometry.clone(); m.userData.own = true;
-  m.userData.pos0 = m.geometry.attributes.position.array.slice();
-  if (m.geometry.attributes.normal) m.userData.nrm0 = m.geometry.attributes.normal.array.slice();
+  const g0 = m.geometry; // (the shared model's own arrays are the factory shape: never written to, so no second copy)
+  m.geometry = g0.clone(); m.userData.own = true;
+  m.userData.pos0 = g0.attributes.position.array;
+  if (g0.attributes.normal) m.userData.nrm0 = g0.attributes.normal.array;
 }
+// The bent mesh's normals. The factory ones come from the body's own surface (smooth across the panels' many separate
+// corners), so only the turn the bend gave each triangle's corners is added to them: a dent never shows as facets, and
+// metal nothing touched keeps its exact shine.
+let fA = new Float32Array(0), fB = new Float32Array(0);
+function faceNormals(ix, a, n, out) {
+  out.fill(0, 0, n * 3);
+  const N = ix ? ix.length : n;
+  for (let t = 0; t < N; t += 3) {
+    const p = (ix ? ix[t] : t) * 3, q = (ix ? ix[t + 1] : t + 1) * 3, r = (ix ? ix[t + 2] : t + 2) * 3;
+    const ux = a[q] - a[p], uy = a[q + 1] - a[p + 1], uz = a[q + 2] - a[p + 2], vx = a[r] - a[p], vy = a[r + 1] - a[p + 1], vz = a[r + 2] - a[p + 2];
+    const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+    out[p] += x; out[p + 1] += y; out[p + 2] += z; out[q] += x; out[q + 1] += y; out[q + 2] += z; out[r] += x; out[r + 1] += y; out[r + 2] += z;
+  }
+}
+function bentNormals(m) {
+  const g = m.geometry, N = g.attributes.normal, n0 = m.userData.nrm0, o = m.userData.pos0, a = g.attributes.position.array, n = g.attributes.position.count;
+  if (!N || !n0) { g.computeVertexNormals(); return; }
+  if (fA.length < n * 3) { fA = new Float32Array(n * 3); fB = new Float32Array(n * 3); }
+  const ix = g.index ? g.index.array : null, nn = N.array, st = N.itemSize === 3 && !N.isInterleavedBufferAttribute ? nn.length / n : 3;
+  const q = nn instanceof Int8Array ? 127 : nn instanceof Int16Array ? 32767 : 1;
+  faceNormals(ix, o, n, fA); faceNormals(ix, a, n, fB);
+  for (let i = 0; i < n; i++) {
+    const j = i * 3, k = i * st;
+    const l0 = Math.hypot(fA[j], fA[j + 1], fA[j + 2]) || 1, l1 = Math.hypot(fB[j], fB[j + 1], fB[j + 2]) || 1;
+    const x = n0[k] / q + fB[j] / l1 - fA[j] / l0, y = n0[k + 1] / q + fB[j + 1] / l1 - fA[j + 1] / l0, z = n0[k + 2] / q + fB[j + 2] / l1 - fA[j + 2] / l0;
+    const l = q / (Math.hypot(x, y, z) || 1);
+    nn[k] = x * l; nn[k + 1] = y * l; nn[k + 2] = z * l;
+  }
+  N.needsUpdate = true;
+}
+// Uneven metal: a smooth bumpiness by place on the car. Corners that share a spot (every panel edge has several) always
+// get the same push, so a dent can't pull a seam open.
+const bumpy = (x, y, z) => 1 + 0.14 * Math.sin(x * 9.1 + z * 5.3 + 1.7) + 0.12 * Math.sin(y * 11.3 - z * 8.7 + x * 3.1);
 const tmp = new THREE.Vector3(), dir = new THREE.Vector3();
 const MAX_DENT = 0.16; // no point sinks further than this from where it started, however many hits (deeper turned
 // thin panels inside out, so you saw through the car)
 const toRoot = new THREE.Matrix4(), wv = new THREE.Vector3();
+// over or beside a wheel: the closer the panel's factory spot is to the tyre, the less it gives (0..1)
+function wheelRoom(wheels, p) {
+  let k = 1;
+  for (const w of wheels) {
+    if (Math.abs(p.x) < Math.abs(w.x) - 0.45 || Math.sign(p.x) !== Math.sign(w.x)) continue;
+    const gap = Math.hypot(p.y - w.y, p.z - w.z) - w.r;
+    if (gap < 0.3) k *= Math.max(0, gap - 0.04) / 0.26;
+  }
+  return k;
+}
 // push vertices of every panel near car-local point (lx, ly, lz) inward along (nx, ny, nz), with falloff
 export function dent(v, lx, ly, lz, nx, nz, depth, radius = 1.0, ny = -0.15) {
   const P = v.mesh.userData.parts; if (!P || !P.model) return;
@@ -1142,28 +1186,34 @@ export function dent(v, lx, ly, lz, nx, nz, depth, radius = 1.0, ny = -0.15) {
   const rootInv = root.matrixWorld.clone().invert();
   const wheels = P.wheels.filter((w) => w.userData.r).map((w) => { w.getWorldPosition(wv).applyMatrix4(rootInv); return { x: wv.x, y: wv.y, z: wv.z, r: w.userData.r }; });
   for (const m of P.meshes) {
-    if (!m.parent || m.material.name === 'interior' || m.material.name === 'under') continue;
+    if (!m.parent) continue; // (the cabin's lining and seats give way with the metal: left alone they came through it)
     tmp.set(lx, ly, lz); root.localToWorld(tmp); m.worldToLocal(tmp);
     dir.set(lx + nx, ly + ny, lz + nz); root.localToWorld(dir); m.worldToLocal(dir); dir.sub(tmp).normalize(); // push direction in this mesh's frame
     const g = m.geometry;
     if (!g.boundingSphere) g.computeBoundingSphere();
     if (g.boundingSphere.center.distanceTo(tmp) > g.boundingSphere.radius + radius) continue;
-    if (g.boundingSphere.radius < 0.3) continue; // (mirrors, handles, lamps: they'd only smear)
+    const small = g.boundingSphere.radius < 0.3 && m.userData.mn !== 'plate'; // (mirrors, handles, lamps: bent they'd only smear, so they move in whole with the metal round them; a plate bends)
     own(m);
     const pos = m.geometry.attributes.position, a = pos.array, o = m.userData.pos0, r2 = radius * radius;
     let moved = false;
     toRoot.multiplyMatrices(rootInv, m.matrixWorld);
+    if (small) {
+      const c = m.geometry.boundingSphere?.center || g.boundingSphere.center, S = m.userData.shift || (m.userData.shift = [0, 0, 0]);
+      const cx = c.x + S[0] - tmp.x, cy = c.y + S[1] - tmp.y, cz = c.z + S[2] - tmp.z, d2 = cx * cx + cy * cy * 0.6 + cz * cz; if (d2 > r2) continue;
+      wv.copy(c).applyMatrix4(toRoot);
+      const k = (1 - d2 / r2) * depth * bumpy(wv.x, wv.y, wv.z) * wheelRoom(wheels, wv);
+      S[0] += dir.x * k; S[1] += dir.y * k; S[2] += dir.z * k;
+      const e = Math.hypot(...S); if (e > MAX_DENT) for (let q = 0; q < 3; q++) S[q] *= MAX_DENT / e;
+      for (let i = 0; i < a.length; i++) a[i] = o[i] + S[i % 3];
+      pos.needsUpdate = true; continue;
+    }
     for (let i = 0; i < pos.count; i++) {
       const i3 = i * 3, dx = a[i3] - tmp.x, dy = a[i3 + 1] - tmp.y, dz = a[i3 + 2] - tmp.z, d2 = dx * dx + dy * dy * 0.6 + dz * dz;
       if (d2 > r2) continue;
-      let k = (1 - d2 / r2) * depth * (0.8 + Math.random() * 0.4);
-      // over or beside a wheel: the closer the panel's factory spot is to the tyre, the less it gives
+      let k = (1 - d2 / r2) * depth;
       wv.set(o[i3], o[i3 + 1], o[i3 + 2]).applyMatrix4(toRoot);
-      for (const w of wheels) {
-        if (Math.abs(wv.x) < Math.abs(w.x) - 0.45 || Math.sign(wv.x) !== Math.sign(w.x)) continue;
-        const gap = Math.hypot(wv.y - w.y, wv.z - w.z) - w.r;
-        if (gap < 0.3) k *= Math.max(0, gap - 0.04) / 0.26;
-      }
+      k *= bumpy(wv.x, wv.y, wv.z);
+      k *= wheelRoom(wheels, wv);
       if (k <= 0) continue;
       let ex = a[i3] + dir.x * k - o[i3], ey = a[i3 + 1] + dir.y * k - o[i3 + 1], ez = a[i3 + 2] + dir.z * k - o[i3 + 2];
       const e = Math.hypot(ex, ey, ez);
@@ -1171,7 +1221,7 @@ export function dent(v, lx, ly, lz, nx, nz, depth, radius = 1.0, ny = -0.15) {
       a[i3] = o[i3] + ex; a[i3 + 1] = o[i3 + 1] + ey; a[i3 + 2] = o[i3 + 2] + ez;
       moved = true;
     }
-    if (moved) { pos.needsUpdate = true; m.geometry.computeVertexNormals(); }
+    if (moved) { pos.needsUpdate = true; bentNormals(m); }
   }
 }
 // Dents from the damage each side has taken (v.dz), for the hits this screen didn't see itself (other players' cars,
@@ -1228,7 +1278,7 @@ export function crumple(v, amt) {
       a[i + 1] += d * Math.sin(Math.PI * t) * 0.16 * L;
       a[i + 2] -= d * t * 0.3 * L;
     }
-    m.geometry.attributes.position.needsUpdate = true; m.geometry.computeVertexNormals();
+    m.geometry.attributes.position.needsUpdate = true; bentNormals(m);
   });
 }
 // back to factory shape (Arnett Auto)
@@ -1237,6 +1287,6 @@ export function unDent(v) {
     const o = m.userData && m.userData.pos0; if (!o) return;
     const g = m.geometry; g.attributes.position.array.set(o); g.attributes.position.needsUpdate = true;
     if (m.userData.nrm0) { g.attributes.normal.array.set(m.userData.nrm0); g.attributes.normal.needsUpdate = true; }
-    m.userData.crumple = 0;
+    m.userData.crumple = 0; m.userData.shift = null;
   });
 }

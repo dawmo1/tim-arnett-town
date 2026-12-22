@@ -19,7 +19,7 @@ import numpy as np
 from mathutils.geometry import delaunay_2d_cdt
 
 CREASE = 0.024  # how far a pressed line takes to step in
-GAP, EDGE, RET = 0.0033, 0.0028, 0.013  # half a panel gap, the edge's radius, how deep the return goes
+GAP, EDGE, RET = 0.005, 0.003, 0.012  # half a panel gap (wide enough to read as one line from 60 ft), the edge's radius, how deep the return goes
 
 
 def smooth(a, b, x):
@@ -348,7 +348,7 @@ def mesh_sheet(M, sh, name, outline, us, vs, lines, classify, join, lo=False, ke
             for k in (0, 1):
                 o = outward(ks[k])
                 if o:
-                    walls.append((x, y, qs[k], o, GAP, RET, None))
+                    walls.append((x, y, qs[k], o, GAP, RET, 'trim'))  # dark sides: a groove, whatever way it's seen
             gaps.append((x, y))
         elif len(ks) == 1 and not isinstance(qs[0], Hole) and not lo:
             m = ((vo[x][0] + vo[y][0]) / 2, (vo[x][1] + vo[y][1]) / 2)
@@ -963,7 +963,7 @@ def build_shell(M, S, lo):
         full = P + [(-a, z) for a, z in P[::-1]] if kind == 'G' or not st.get('split') else P
         poly = B.W2(rounded(full, st.get('gr', 0.03), 3))
         part = 'bumpF' if kind == 'I' or cover else 'body'
-        region(poly, Cls(part, 'trim', lift(-0.05)))
+        region(poly, Cls(part, 'trim', lift(-g.get('deep', 0.05))))
         extras.append((kind, P, poly, g, part))
     if G:
         gw = B.s_of_x(min(G['w'], B.X.max() * 0.9))
@@ -991,7 +991,20 @@ def build_shell(M, S, lo):
     T = S.get('tail') or {}
     sST = lambda x: B.s_of_x(min(x, B.X.max() * 0.985), True)
     gate, tg, trk = S.get('gate'), S.get('tg'), S.get('trunk')
-    tl = None
+    tl, TP = None, st.get('tailpanel')
+    if TP:  # a dark recessed panel across the tail: slats, round lamps sunk in it, the number plate
+        rl = [(sST(x), z, rr) for x, z, rr in TP.get('rounds') or []]
+        for s_, z, rr in rl:
+            if lo:
+                region(B.W2([(s_ + math.cos(2 * math.pi * k / 8) * rr, z + math.sin(2 * math.pi * k / 8) * rr) for k in range(8)], True), Cls(TP['part'], 'lamp_tail'), step=1)
+        half = [(sST(x), z) for x, z in TP['P']]
+        region(B.W2(rounded(half + [(-a, z) for a, z in half[::-1]], TP.get('r', 0.03), 3), True), Cls(TP['part'], 'trim', lift(-0.028)))
+        extras.append(('panel', TP, half, rl))
+        if rl:
+            T = None
+            s_, z = sum(q[0] for q in rl) / len(rl), sum(q[1] for q in rl) / len(rl)
+            p, n = B.wrap.at(B.ST - s_, B.v_of(B.ST - s_, z))
+            out['lamp_tail_L'], out['lamp_tail_R'] = p + n * 0.02, flipx(p + n * 0.02)
     if T:
         if st.get('lampR'):
             tl = st['lampR']
@@ -1081,7 +1094,7 @@ def build_shell(M, S, lo):
             yh = y1 - 0.17 if not (S.get('slide') and part == 'doorL2') else y0 + 0.17
             s = B.s_of_y(yh)
             zh = B.knots(s)[5][6] + st.get('handle_dz', -S.get('handle_dz', 0.04))
-            region(B.WY([(yh + math.cos(a) * 0.062, zh + math.sin(a) * 0.026) for a in [2 * math.pi * k / 14 for k in range(14)]]), Cls(part, dm, -0.014, wall=dm), step=1)
+            region(B.WY([(yh + math.cos(a) * 0.075, zh + math.sin(a) * 0.03) for a in [2 * math.pi * k / 14 for k in range(14)]]), Cls(part, 'trim', -0.014), step=1)
             hz.append((yh, zh, part))
     for y0, y1, part, poly in DR:
         lines.append((list(poly), True))
@@ -1093,7 +1106,11 @@ def build_shell(M, S, lo):
             sc0, sc1 = min(p[0] for p in lampP), max(p[0] for p in lampP)
             zlo = min(p[1] for p in lampP if p[0] > (sc0 + sc1) / 2)
             zhi = max(p[1] for p in lampP if p[0] < (sc0 + sc1) / 2)
-            P = [(-0.1, -9), (sAF, -9), (sAF, lerp(zlo, r, 0.25)), (sc1 - 0.012, zlo + 0.02), (sc0 + 0.03, zhi - 0.012), (sc0 - 0.0, 9), (-0.1, 9)]
+            # the seam up to the hood starts inside the lamp, a little in from its inner end
+            xs = min(sc0 + 0.06, lerp(sc0, sc1, 0.2))
+            zz = [lerp(p[1], q[1], (xs - p[0]) / (q[0] - p[0])) for p, q in zip(lampP, lampP[1:] + lampP[:1]) if min(p[0], q[0]) <= xs <= max(p[0], q[0]) and abs(p[0] - q[0]) > 1e-6]
+            zin = (min(zz) + max(zz)) / 2
+            P = [(-0.1, -9), (sAF, -9), (sAF, lerp(zlo, r, 0.25)), (sc1 - 0.012, zlo + 0.02), (xs, zin), (xs, 9), (-0.1, 9)]
         else:
             P = [(-0.1, -9), (sAF, -9), (sAF, zbF), (-0.1, zbF)]
     else:
@@ -1110,7 +1127,15 @@ def build_shell(M, S, lo):
     gs = merge(grid_s(B, lo), dlines + ([B.ST - wt] if wt else []) + ([pF[-2][0]] if cover and lampP else []), 0.03 if not lo else 0.1)
     clad = S.get('clad')
     lowF, lowR = st.get('lowF', 0.055), st.get('lowR', 0.12)
-    lines.append(([(s, B.v_of(s, sill(s) + st.get('sillh', 0.12))) for s in gs if sAF < s < sAR], False))
+    # (the doors' lower edges run along the same line: it's only drawn between them, or the two would cross in slivers)
+    q, dsp = [], [(min(p[0] for p in P) - 0.012, max(p[0] for p in P) + 0.012) for _, _, _, P in DR]
+    for s in [g for g in gs if sAF < g < sAR] + [None]:
+        if s is None or any(a < s < b for a, b in dsp):
+            if len(q) > 1:
+                lines.append((q, False))
+            q = []
+        else:
+            q.append((s, B.v_of(s, sill(s) + st.get('sillh', 0.12))))
     lines.append(([(s, B.v_of(s, sill(s) + lowF)) for s in gs if s < sAF], False))
     lines.append(([(s, B.v_of(s, sill(s) + lowR)) for s in gs if s > sAR], False))
     if clad:
@@ -1469,7 +1494,7 @@ def build_shell(M, S, lo):
             p.x = 0.0 if s in (0, B.ST) else p.x
             q.append((s, p, Vector((min(p.x, xw), clamp(p.y, y_of(S, 0.06), y_of(S, 0.94)), zu))))
         dn = Vector((0, 0, -1))
-        em.face([(('f', q[0][0], 0), q[0][1], dn), (('f', q[1][0], 0), q[1][1], dn), (('f', q[1][0], 1), q[1][2], dn), (('f', q[0][0], 1), q[0][2], dn)], 'tire', 'body')
+        em.face([(('f', q[0][0], 0), q[0][1], dn), (('f', q[1][0], 0), q[1][1], dn), (('f', q[1][0], 1), q[1][2], dn), (('f', q[0][0], 1), q[0][2], dn)], 'trim', 'body')
 
     if S.get('_dlo') and not lo and (st['chrome'] or S.get('belt_m')):
         U = grow(S['_dlo'], 0.002)
@@ -1502,13 +1527,20 @@ def plate(M, S, B, front):
         y -= 0.01
     a, b = B.wpos(s, B.v_of(s, P[0] - 0.07)), B.wpos(s, B.v_of(s, P[0] + 0.07))
     tilt = (b - a).normalized()
-    R = (Vector((1, 0, 0)) if front else Vector((-1, 0, 0)), tilt if tilt.z > 0.6 else Vector((0, 0, 1)), None)
+    R = (Vector((1, 0, 0)) if front else Vector((-1, 0, 0)), tilt if tilt.z > 0.6 and not front else Vector((0, 0, 1)), None)
     N = R[0].cross(R[1]).normalized()
     c = Vector((0, y, P[0]))
     R = (R[0], R[1], N)
     rbox(M, c - N * 0.004, (0.322, 0.168, 0.014), R, 'trim', P[1], seg=(4, 2), e=0.18)
-    vs = [M.vert(c + N * 0.0065 + R[0] * a * 0.1525 + R[1] * b * 0.076) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-    M.face(vs, 'plate', P[1], [(0.5 * (0.5 + 0.5 * a), 0.25 * (0.5 + 0.5 * b)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+    if front and not M.lo and abs(b.y - a.y) > 0.012:  # it stands upright: a bracket fills in where the bumper falls away behind it
+        chamfer(M, c - N * (0.01 + abs(b.y - a.y) * 0.5), (0.2, 0.12, abs(b.y - a.y) + 0.01), R, 'trim', P[1], 0.004)
+    nx, nz = (1, 1) if M.lo else (4, 2)  # (a few cells, so it bends with its frame in a crash)
+    at = lambda i, k: (2 * i / nx - 1, 2 * k / nz - 1)
+    vs = {(i, k): M.vert(c + N * 0.0065 + R[0] * at(i, k)[0] * 0.1525 + R[1] * at(i, k)[1] * 0.076) for i in range(nx + 1) for k in range(nz + 1)}
+    for i in range(nx):
+        for k in range(nz):
+            q = [(i, k), (i + 1, k), (i + 1, k + 1), (i, k + 1)]
+            M.face([vs[p] for p in q], 'plate', P[1], [(0.5 * (0.5 + 0.5 * at(*p)[0]), 0.25 * (0.5 + 0.5 * at(*p)[1])) for p in q])
 
 
 def nose(B, z, x=0.0, rear=False):
@@ -1751,9 +1783,9 @@ def trimmings(M, S, B, Sf, lo):
             R = (q(a), Vector((0, 0, 1)), q(n))
             pt = part if sx > 0 else SWAP[part]
             hm = S.get('handle_m', 'paint2' if S.get('two_tone') else 'paint')
-            rbox(M, q(p + n * 0.013 + a * 0.004), (0.19, 0.024, 0.014), R, hm, pt, seg=(5, 3), e=0.35)
-            for o in (-0.075, 0.075):
-                rbox(M, q(p + n * 0.004 + a * o), (0.034, 0.024, 0.02), R, hm, pt, seg=(2, 2), e=0.4)
+            rbox(M, q(p + n * 0.018 + a * 0.004), (0.21, 0.03, 0.017), R, hm, pt, seg=(5, 3), e=0.35)
+            for o in (-0.082, 0.082):
+                rbox(M, q(p + n * 0.006 + a * o), (0.034, 0.026, 0.026), R, hm, pt, seg=(2, 2), e=0.4)
     # wipers, lying on the glass
     if S.get('wipers', True):
         for x0, sg in ((0.5, -1), (-0.06, -1)):
@@ -1791,7 +1823,7 @@ def trimmings(M, S, B, Sf, lo):
         z = zb + ro * 0.1
         y = B.wpos(s, B.v_of(s, zb + 0.06)).y
         S.setdefault('_exh', []).append((x, y + 0.06, z))  # exh_<n> empties: where the game puts smoke and backfire flames
-        spin(M, Vector((x, y, z)), (0, 1, 0), [(-0.2, ro), (0.022, ro), (0.03, ro * 0.96), (0.03, ro * 0.88), (0.022, ro * 0.83)], 18, ['chrome'] * 4, 'bumpR', both=False)
+        spin(M, Vector((x, y, z)), (0, 1, 0), [(-0.2, ro), (0.022, ro), (0.03, ro * 0.96), (0.03, ro * 0.88), (0.022, ro * 0.83)], 18, ['steel'] * 4, 'bumpR', both=False)
         em, k = Emit(M), object()  # the bore, seen from behind
         for i in range(18):
             q = []
@@ -2183,16 +2215,17 @@ def fit(M, S, B, x, out):
         style = st.get('grillS' if k == 'G' else 'intakeS') or ('mesh' if k == 'I' else 'bars')
         bm = g.get('bar_m', 'chrome') if k == 'G' else 'trim'
         if style == 'bars':
-            nb = g.get('bars', 3)
+            nb, dp = g.get('bars', 3), -g.get('deep', 0.05)
+            barx = B.s_of_x(g['barx']) if g.get('barx') else 9
             for i in range(nb):
                 z = lerp(z0, z1, (i + 1) / (nb + 1))
-                w = wid(z) - 0.004
-                ribbon(M, W, PL([(lerp(-w, w, q / 8), z) for q in range(9)]), st.get('barw', 0.02), -0.01, -0.05, bm, part, both=False)
+                w = min(wid(z) - 0.004, barx)
+                ribbon(M, W, PL([(lerp(-w, w, q / 8), z) for q in range(9)]), st.get('barw', 0.02), -0.01, dp, bm, part, both=False)
             nv = max(4, int(max(wid(z0), wid(z1)) / 0.06))
             for i in range(nv):
-                s = lerp(0.03, max(p[0] for p in P) - 0.03, i / (nv - 1))
+                s = lerp(0.03, min(barx, max(p[0] for p in P) - 0.03), i / (nv - 1))
                 za = z0 + 0.004
-                ribbon(M, W, PL([(s, lerp(za, z1 - 0.004, q / 3)) for q in range(4)]), 0.008, -0.026, -0.05, 'trim', part)
+                ribbon(M, W, PL([(s, lerp(za, z1 - 0.004, q / 3)) for q in range(4)]), 0.008, -0.026, dp, 'trim', part)
         elif style == 'vert':
             nv = g.get('slats', 11)
             for i in range(nv):
@@ -2224,7 +2257,7 @@ def fit(M, S, B, x, out):
         if k == 'G' and st.get('badge', True):
             z = st.get('badgez') or lerp(z0, z1, 0.5)
             p, n = W.at(0, B.v_of(0, z))
-            spin(M, p - n * 0.015, n, [(-0.03, 0.04), (0.012, 0.04), (0.016, 0.034), (0.012, 0.028), (0.014, 0)], 20, ['chrome', 'chrome', 'chrome', 'trim'], part, both=False)
+            emblem(M, p - n * 0.008, n, part, 1.25)
     elif k == 'vent':
         _, P, part = x
         a, b = lerp(P[0][0], P[3][0], 0.5), lerp(P[1][0], P[2][0], 0.5)
@@ -2238,6 +2271,22 @@ def fit(M, S, B, x, out):
         a = (n * 0.4 + Vector((0, -1, 0))).normalized()
         spin(M, p - n * 0.03, a, [(-0.005, 0.034), (0.02, 0.034), (0.022, 0.03), (0.012, 0.027)], 14, ['chrome', 'chrome', 'chrome'], 'bumpF')
         spin(M, p - n * 0.03, a, [(0.012, 0.027), (0.018, 0.016), (0.02, 0)], 14, ['lamp_head'] * 2, 'bumpF')
+    elif k == 'panel':
+        _, tp, half, rl = x
+        part, z0, z1 = tp['part'], min(p[1] for p in half), max(p[1] for p in half)
+        w = min(p[0] for p in half)
+        for i in range(tp.get('slats', 0)):
+            z = lerp(z0, z1, (i + 1) / (tp['slats'] + 1))
+            ribbon(M, W, B.W2([(lerp(-w, w, q / 8), z) for q in range(9)], True, True), 0.012, -0.012, -0.028, 'trim', part, both=False)
+        for s, z, r in rl:
+            p, n = W.at(B.ST - s, B.v_of(B.ST - s, z))
+            c = p - n * 0.03
+            spin(M, c, n, [(0.0, r), (0.026, r), (0.031, r * 0.95), (0.026, r * 0.89), (0.012, r * 0.86)], 24, ['steel'] * 4, part)
+            spin(M, c, n, [(0.012, r * 0.86), (0.022, r * 0.7), (0.027, r * 0.42)], 24, ['lamp_tail'] * 2, part)
+            spin(M, c, n, [(0.027, r * 0.42), (0.021, r * 0.38), (0.024, 0)], 18, ['trim', 'lamp_tail'], part)
+        for a, b, z0, z1 in tp.get('rev') or []:
+            a, b = (B.s_of_x(q, True) for q in (a, b))
+            pillow(M, B, B.W2(rounded([(a, z0), (b, z0), (b, z1), (a, z1)], 0.008, 2), True), 'lamp_rev', part, -0.012, 0.004)
     elif k == 'tail':
         _, pts, poly, inlid = x
         s0, s1, zz = min(p[0] for p in pts), max(p[0] for p in pts), [p[1] for p in pts]
@@ -2284,6 +2333,26 @@ def fit(M, S, B, x, out):
                 pane(c + 0.006, b - e, 0.08, 0.92, 'lamp_tail', part)
             else:
                 pane(a + e, b - e, 0.1, 0.9, 'lamp_tail', part)
+
+
+def emblem(M, c, n, part, k=1.0):
+    """the maker's mark: a bold V, bevelled, in chrome (the game's own)"""
+    R = (Vector((0, 0, 1)).cross(n).normalized(), None, n)
+    R = (R[0], n.cross(R[0]).normalized(), n)
+    at = lambda x, y, h: c + R[0] * (x * k) + R[1] * (y * k) + n * h
+    low, up, mid = [(0.0, -0.045), (0.03, 0.0), (0.056, 0.036)], [(0.0, -0.004), (0.013, 0.015), (0.028, 0.036)], [(0.0, -0.025), (0.0215, 0.0075), (0.042, 0.036)]
+    P = [None, None, low[2], up[2]]
+    for sg in (1, -1):
+        for q, w in ((low, -1), (up, 1)):
+            for i in range(2):
+                a, b, d, e = q[i], q[i + 1], mid[i + 1], mid[i]
+                t = Vector((b[0] - a[0], b[1] - a[1])).normalized()
+                nn = (n * 0.8 + (R[0] * (t.y * -w * sg) + R[1] * (t.x * w)) * 0.6).normalized()
+                M.nface([(at(sg * x, y, h), nn) for (x, y), h in ((a, 0.012), (b, 0.012), (d, 0.021), (e, 0.021))], 'chrome', part)
+                o = (nn - n * nn.dot(n)).normalized()
+                M.nface([(at(sg * x, y, h), o) for (x, y), h in ((a, 0.012), (b, 0.012), (b, -0.03), (a, -0.03))], 'chrome', part)
+        M.nface([(at(sg * x, y, h), R[0] * sg) for (x, y), h in ((P[2], 0.012), (P[3], 0.012), (P[3], -0.03), (P[2], -0.03))], 'chrome', part)
+        M.nface([(at(sg * x, y, h), (n + R[0] * sg).normalized()) for (x, y), h in ((P[2], 0.012), (P[3], 0.012), (mid[2], 0.021))], 'chrome', part)
 
 
 def pillow(M, B, poly, m, part, hi, r, both=True):
