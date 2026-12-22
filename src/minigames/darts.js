@@ -17,10 +17,11 @@ export default function darts(ctx) {
   const chalk = el('div', 'mg-chalkb'); ctx.body.append(chalk);
   let phase = 'setup', turn = 0, gen = 0, stake = 0, rv = null, idx = 0, w = null, mode = '501', dbl = true, P = [], start = 0, thrown = [], ax = 0, ay = -60, tw = 0, holdT = 0, fly = null, card = null, tossK = -1, first = 1, best3 = 0;
   const pos = (z, x = 0) => { const q = W(x, 0, z); return [q[0], q[2]]; };
-  const mePlay = () => { st.placeMe(...pos(OCHE + 0.2, 0.16), H); }, meWait = () => { st.placeMe(...pos(OCHE + 0.75, -1.05), H + 0.35); st.pose(null); };
-  const hisPlay = () => st.rivalAt(w, ...pos(OCHE + 0.22, 0.16), H), hisWait = () => { st.rivalAt(w, ...pos(OCHE + 0.75, 1.1), H - 0.35); st.rivalPose(w, null); };
-  const eye = (rate = 6) => st.view(W(ax * 0.00025, Y + 0.02, OCHE - 0.55), W(ax * 0.0005, Y - ay * 0.0004, 0), 22, rate), wide = (rate = 3) => st.view(W(-1.25, 1.72, OCHE + 1.1), W(0.22, 1.5, 0.5), 44, rate);
-  st.placeMe(...pos(OCHE + 0.5), H); st.view(W(-0.9, 1.7, OCHE + 1.5), W(0, 1.6, 0), 40); menu();
+  const sd = B.side || 1;
+  const mePlay = () => { st.placeMe(...pos(OCHE + 0.2, 0.16), H); }, meWait = () => { st.placeMe(...pos(OCHE + 1.15, -0.75 * sd), H + 0.3 * sd); st.pose(null); };
+  const hisPlay = () => st.rivalAt(w, ...pos(OCHE + 0.22, 0.16), H), hisWait = () => { st.rivalAt(w, ...pos(OCHE + 0.75, 1.1 * sd), H - 0.35 * sd); st.rivalPose(w, null); };
+  const eye = (rate = 6) => st.view(W(ax * 0.00025, Y + 0.02, OCHE - 0.55), W(ax * 0.0005, Y - ay * 0.0004, 0), 22, rate), wide = (rate = 3) => st.view(W(0.95 * sd, 1.72, OCHE + 1.0), W(-0.15 * sd, 1.5, 0.5), 44, rate);
+  st.placeMe(...pos(OCHE + 0.5), H); st.view(W(0.8 * sd, 1.7, OCHE + 1.4), W(0, 1.6, 0), 40); menu();
 
   function menu() {
     phase = 'setup'; clear(); ln.begin().end(); chalk.hidden = true; ctx.keys(''); st.hideMe(false); const Q = rows('darts', list, o.ladder);
@@ -29,7 +30,7 @@ export default function darts(ctx) {
   }
   function begin(v) {
     if (v.stake && !ctx.charge(v.stake)) return menu(); stake = v.stake; ctx.stake(stake * 2); idx = v.who; const same = rv === list[idx]; rv = list[idx]; mode = v.mode; dbl = mode === '501'; gen++; best3 = 0;
-    if (!same) { st.dropRival(w); w = st.rival(rv.look(), ...(([a, b]) => [a, B.y, b])(pos(OCHE + 0.75, 1.1)), H); }
+    if (!same) { st.dropRival(w); w = st.rival(rv.look(), ...(([a, b]) => [a, B.y, b])(pos(OCHE + 0.75, 1.1 * sd)), H); }
     P = [0, 1].map(() => (mode === 'cricket' ? { s: 0, m: {} } : { s: +mode })); first = 1 - first; turn = first; chalk.hidden = false; sfx.chip(); st.rivalSay(w, rv.line); ctx.say(stake ? `${rv.n} puts up ${money(stake)} too` : `Friendly game with ${rv.n}`, '', 2600); next(true);
   }
   function clear() { for (const d of [...mine, ...theirs]) d.visible = false; thrown = []; }

@@ -17,6 +17,7 @@ import { Fit, seed } from './fit.js';
 import { warmDecor } from './decor.js';
 import * as fs from './fitshop.js';
 import * as fc from './fitcasino.js';
+import * as fsp from './fitsport.js';
 import { barberRoom, inkRoom } from './fitsalon.js';
 import * as fb from './fitbiz.js';
 import { mergeStatic, dropStatic } from './city/kit.js';
@@ -256,7 +257,6 @@ function* clothesShop(I, store, w, d, rnd, S, solid, cxx, cL, back, sign, g, per
 }
 const cb0 = (solid, x, z) => solid(x, z, 0.3, 2, 1);
 // a dartboard in its cabinet on a wall facing the door, the scoreboard, the line on the floor
-function dartBoard(I, x, z, line) { I.at(x, z, Math.PI, () => { I.box(0, 1.73, 0.02, 0.86, 0.86, 0.04, 'wood', 0x2a170d, { bevel: 0.01 }).cyl(0, 1.73, 0.055, 0.235, 0.03, 'rubber', 0x111111, { rx: Math.PI / 2, seg: 32 }).print(0, 1.73, 0.073, 0.46, 0.46, 'dart'); for (const s of [-1, 1]) I.box(s * 0.65, 1.73, 0.018, 0.4, 0.82, 0.03, 'wood', 0x2a170d).box(s * 0.65, 1.73, 0.038, 0.34, 0.74, 0.012, 'powder', 0x1b2420, { bevel: 0 }); }); I.box(x, 0.004, line, 0.8, 0.006, 0.05, 'powder', 0xf4f4f0, { bevel: 0 }).lamp(x, 2.4, z - 0.8, 0xffdca8, 0.7, 1.2); }
 function cueRack(I, x, z) { I.at(x, z, Math.PI, () => { I.box(0, 1.45, 0.02, 0.8, 0.12, 0.04, 'wood', 0x3a1f12).box(0, 0.7, 0.05, 0.8, 0.08, 0.1, 'wood', 0x3a1f12); for (let i = 0; i < 6; i++) I.geo(new THREE.CylinderGeometry(0.006, 0.014, 1.42, 8), -0.32 + i * 0.128, 1.45, 0.056, 'wood', [0xd8b070, 0x7a3a1a, 0xc89a5a][i % 3]); }); }
 function restDoor(I, x, z) { I.at(x, z, Math.PI, () => { I.box(0, 1.05, 0.02, 0.92, 2.1, 0.04, 'wood', 0x4a2a18, { bevel: 0.006 }); for (const [y, h] of [[0.55, 0.7], [1.5, 0.85]]) I.box(0, y, 0.045, 0.66, h, 0.014, 'wood', 0x5a3420, { bevel: 0.006 }); for (const s of [-1, 1]) I.box(s * 0.51, 1.09, 0.03, 0.1, 2.18, 0.06, 'wood', 0x2a170d); I.box(0, 2.18, 0.03, 1.12, 0.1, 0.06, 'wood', 0x2a170d).ball(0.36, 1.02, 0.075, 0.03, 'steel', 0xd9a93f).pack(0, 2.4, 0.02, 0.56, 0.28, 0.03, 'restroom'); }); }
 
@@ -314,7 +314,7 @@ function* roomSteps(store, x, y, z, rot, under, bare) {
   yield;
   // spots: where E does something (venues.js); seats: where the bar's regulars sit or stand (venues.js spawns them)
   // (lh: which way you face there, in room terms: venues.js turns you to the table or the machine)
-  const spots = [], seats = [], spot = (lx, lz, r, act, lh) => spots.push({ x: wx(lx, lz), z: wz(lx, lz), r, act, h: lh === undefined ? undefined : rot + lh }), seat = (lx, lz, h, pose) => seats.push({ x: wx(lx, lz), z: wz(lx, lz), h: rot + h, pose });
+  const spots = [], seats = [], RM = { x, y, z, rot }, spot = (lx, lz, r, act, lh) => { const o = { x: wx(lx, lz), z: wz(lx, lz), r, act, h: lh === undefined ? undefined : rot + lh }; spots.push(o); return o; }, seat = (lx, lz, h, pose) => seats.push({ x: wx(lx, lz), z: wz(lx, lz), h: rot + h, pose });
   let spin = null, fx = null; // fx: the casino's moving show (prize car, light beams), animateCasino
   const people = [], person = (look, px, pz, h, pose) => { const ch = makeCharacter(look); g.add(ch.g); placeCharacter(ch, px, 0, pz, h); const p = { ch, x: wx(px, pz), z: wz(px, pz), lx: px, lz: pz, h, pose, y }; people.push(p); return p; };
   let clerk = null, counter = null;
@@ -363,7 +363,7 @@ function* roomSteps(store, x, y, z, rot, under, bare) {
     furnish(g, w, d, store, (lx, lz, hx, hz, h) => cb(lx, lz, 0, 1, hz, hx, h), I);
     person(randomLook(), -w / 2 + 6.5, -d / 2 + 4.2, 2.2, 'browse'); person(randomLook(), w / 2 - 6.2, -d / 2 + 5.0, -0.6, 'browse');
   } else if (kind === 'bar' && ins) {
-    const f = fitBar(g, store, w, d, ins, CH, cb, spot, seat, person, I, rnd);
+    const f = fitBar(g, store, w, d, ins, CH, cb, spot, seat, person, I, rnd, RM);
     clerk = f.clerk; counter = { x: wx(f.cx, f.cz), z: wz(f.cx, f.cz) };
   } else if (kind === 'bar') {
     const W2 = w / 2, D2 = d / 2, bx = W2 - 2.6;
@@ -378,9 +378,9 @@ function* roomSteps(store, x, y, z, rot, under, bare) {
     // two booths along the left wall
     store.juke = [-W2 + 2.6, D2 - 0.6]; // (where its music comes from: main.js, radio.js)
     yield; for (const zc of [-2.2, 2.6]) { I.at(-W2 + 0.16, zc, 0, () => fs.booth(I, 1.8)); cb(-W2 + 1.1, zc, 1, 0, 1.0, 1.45, 1.4); seat(-W2 + 1.2, zc - 1.0, 0, 'sit'); seat(-W2 + 1.2, zc + 1.0, Math.PI, 'sit'); I.pendant(-W2 + 1.2, RH, zc, 1.75, 0x7a1a1a, 0.24, 0xffb870, 1.3); fs.poster(I, -W2 + 0.17, 2.1, zc, zc < 0 ? 'po:beer1' : 'po:beer2', 0.72, 0.72, Math.PI / 2, 0x3a1f12); }
-    yield; const px = -1.8, pz = 1.2; fs.poolTable(I, px, pz); fs.poolLamp(I, px, pz, RH); cb(px, pz, 1, 0, 0.75, 1.3, 1);
-    spot(px, pz, 2.2, 'pool'); seat(px + 1.7, pz + 1.9, -2.4, 'chat'); seat(px - 1.6, pz - 2.1, 0.6, 'chat');
-    yield; dartBoard(I, -4.2, D2 - 0.15, D2 - 2.37); spot(-4.2, D2 - 2.6, 1.5, 'darts'); seat(-2.6, D2 - 1.2, Math.PI + 0.6, 'chat');
+    yield; const px = -1.8, pz = 1.2; const PT = fsp.playTable(Fit, I, g, RM, px, pz); fs.poolLamp(I, px, pz, RH); cb(px, pz, 1, 0, 0.75, 1.3, 1);
+    spot(px, pz, 2.2, 'pool').table = PT; seat(px + 1.7, pz + 1.9, -2.4, 'chat'); seat(px - 1.6, pz - 2.1, 0.6, 'chat');
+    yield; const DB = fsp.playBoard(I, g, RM, -4.2, D2 - 0.15, Math.PI); spot(-4.2, D2 - 2.6, 1.5, 'darts').board = DB; seat(-2.6, D2 - 1.2, Math.PI + 0.6, 'chat');
     fs.jukebox(I, -W2 + 2.6, D2 - 0.45, Math.PI); cb(-W2 + 2.6, D2 - 0.45, 1, 0, 0.5, 0.35, 1.6);
     yield; cueRack(I, -1.2, D2 - 0.15); fs.tv(I, 2.9, 2.75, D2 - 0.15, Math.PI, 1.5, 'tv:game'); fs.tv(I, -W2 + 0.15, 2.95, 0.2, Math.PI / 2, 1.3, 'tv:news'); restDoor(I, 4.3, D2 - 0.15);
     for (const [cx, cz2, tz] of [[1.6, -3.7, 0]]) { void tz; fs.roundTable(I, cx, cz2, 0.4, 1.05); cb(cx, cz2, 1, 0, 0.4, 0.4, 2.05); fs.beerGlass(I, cx + 0.12, 1.05, cz2 + 0.05, 1); }
@@ -539,7 +539,7 @@ function scent(F, x0, x1, y, z, rnd, k = 1) {
 // table, dartboard, jukebox and restrooms at the back (in a shallow room the pool table stands in the middle and two
 // tables fill the front). The same spots and seats as the other bars (venues.js). Returns the bartender and where you
 // stand to order (room coordinates).
-function fitBar(g, store, w, d, ins, CH, cb, spot, seat, person, I, rnd) {
+function fitBar(g, store, w, d, ins, CH, cb, spot, seat, person, I, rnd, RM) {
   const W2 = w / 2, D2 = d / 2, bx = W2 - 2.6, narrow = w < 9, deep = d >= 16, TOP = CH - 0.1, wl = -W2 + 0.15;
   const Lc = Math.max(5, Math.min(8, d * 0.42)), z0 = -D2 + 2.6, zc = z0 + Lc / 2, zEnd = z0 + Lc;
   const lamp = (lx, lz, y = 1.85, c = 0x7a1a1a) => I.pendant(lx, TOP, lz, y, c, 0.22, 0xffb870, 1.2);
@@ -572,12 +572,12 @@ function fitBar(g, store, w, d, ins, CH, cb, spot, seat, person, I, rnd) {
     for (const sd of [-1, 1]) { fs.chair(I, tx + sd * 0.8, tz, -sd * Math.PI / 2); seat(tx + sd * 0.8, tz, sd < 0 ? Math.PI / 2 : -Math.PI / 2, 'sit'); }
     lamp(tx, tz, 2.0);
   }
-  fs.poolTable(I, px, pz); fs.poolLamp(I, px, pz, TOP); cb(px, pz, 1, 0, 0.75, 1.3, 1);
-  spot(px, pz, 2.2, 'pool');
+  const PT = fsp.playTable(Fit, I, g, RM, px, pz); fs.poolLamp(I, px, pz, TOP); cb(px, pz, 1, 0, 0.75, 1.3, 1);
+  spot(px, pz, 2.2, 'pool').table = PT;
   seat(px + (narrow ? -1.5 : 1.7), pz + 1.9, -2.4, 'chat'); if (!narrow) seat(px - 1.6, pz - 2.1, 0.6, 'chat');
   // the dartboard on the back wall and the throw line on the floor
-  dartBoard(I, dartX, D2 - 0.15, D2 - 2.37);
-  spot(dartX, D2 - 2.6, 1.5, 'darts');
+  const DB = fsp.playBoard(I, g, RM, dartX, D2 - 0.15, Math.PI, { side: -1 }); // (whoever isn't throwing waits on the room's side, not in the wall)
+  spot(dartX, D2 - 2.6, 1.5, 'darts').board = DB;
   seat(dartX + 1.4, D2 - 1.2, Math.PI + 0.6, 'chat');
   // the jukebox in the back corner on the bar's side, the restrooms' door between it and the darts
   store.juke = [W2 - 0.9, D2 - 0.6]; // (where its music comes from: main.js, radio.js)

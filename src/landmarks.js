@@ -13,6 +13,7 @@ import { G, D, pointOnEdge, terrainHeight, railY, WATER_Y, lots, edgesNear, setW
 import { addBoxes, removeBoxes, makeBox } from './city/collide.js';
 import { hideGates } from './lockdam.js';
 import { mat } from './character.js';
+import { STORY } from './story/mode.js';
 import { textTexture } from './util.js';
 import { WX } from './city/mats.js';
 import { loadLazy, dropLazy } from './assets.js';
@@ -68,6 +69,8 @@ function waterFrom(x, z, dx, dz, max = 800) { for (let d = 0; d < max; d += 4) i
 // under `clear` ([cx, cz, half x, half z]) are dropped from the tile data (city/data.js lots), `solid`
 // ([cx, cz, half x, half z, height, base above y, heading (default the model's)]) are its walls. Models stream in within LOAD m and out past DROP m.
 // L.path: the file under assets/models/ when it isn't landmarks/<file>.glb (region models: regions/<id>/<file>.glb).
+// who's in High Five Lanes: [x, z, heading, pose, up, role]
+const HIFIVE = [[9392.6, -7612, -1.57, 'coffee', 0, 'bar'], [9392.6, -7606, -1.57, 'coffee', 0, 'bar'], [9428.6, -7614.6, 0.3, 'chat', 0], [9429.2, -7613.4, 2.9, 'chat', 0], [9428.4, -7598.2, 1.2, 'chat', 0], [9429.6, -7597.4, -1.8, 'chat', 0], [9417, -7588, 2.6, 'chat', 0], [9418.1, -7588.6, -0.8, 'chat', 0], [9406.5, -7581.6, 3.14, 'stand', 0], [9391.4, -7607.5, 1.57, 'stand', 0]];
 const MODELS = [
   { file: 'blackhawk', x: 451.6, z: 96.5, y: 7.5, clear: [[451.6, 96.5, 21, 18]], solid: [[448.25, 86.9, 21.15, 12.7, 50], [472.75, 91, 3.35, 8.6, 50], [433.35, 109.2, 6.25, 9.6, 10],
     [469.85, 109.2, 6.25, 9.6, 10], [451.6, 109.2, 24.5, 9.6, 40, 10], ...roomWalls(451.6, 109.2, 0, 24, 18.4, 10, [['s', -2, 2]])] }, // lobby (blackhawk_int) behind the 3rd St doors
@@ -151,9 +154,10 @@ MODELS.push(
     halls: [{ name: 'The Lucky Arnett', pid: 'islecasino', kind: 'casino', x: 5874, z: 17, w: 42, d: 84, rot: -Math.PI / 2, fx: 5898, fz: 17, spots: ISLE_SLOTS }] },
   { file: 'tbk', x: 9457, z: -7690, ground: true, load: 900, clear: [[9457, -7690, 90, 61], [9421.7, -7605, 35, 26]],
     solid: [...roomWalls(9456.5, -7689.8, 0, 175, 118.4, 15, [['s', -46.5, -30.5]]), ...roomWalls(9421.5, -7605.5, 0, 67, 50, 9.5, [['n', -11.5, 4.5], ['s', -7.5, 7.5]]),
-      [9452, -7599.5, 0.6, 11, 1.2], [9421.7, -7598, 4, 0.6, 1.2]],
+      ...(STORY ? [[9452, -7599.5, 0.6, 11, 1.2], [9421.7, -7598, 4, 0.6, 1.2]] : [])], // (online High Five Lanes is in the front hall instead of the model's lobby: activities/highfive.js)
+    emptied: STORY ? null : [9387.6, 9455.6, -7631.2, -7579.8, 8.2],
     halls: [{ name: 'TBK Bank Sports Complex', kind: 'hall', x: 9456.5, z: -7689.8, w: 175, d: 118.4, rot: 0, ly: 11, light: [0xffffff, 0] },
-      { name: 'TBK Bank Sports Complex', kind: 'hall', x: 9421.5, z: -7605.5, w: 67, d: 50, rot: 0, ly: 6.5, light: [0xfff4e0, 14] }] },
+      { name: 'TBK Bank Sports Complex', kind: 'hall', x: 9421.5, z: -7605.5, w: 67, d: 50, rot: 0, ly: 6.5, light: [0xfff4e0, 14], crowd: STORY ? null : HIFIVE }] },
   { file: 'buffalobill', x: 19588, z: -8275, ground: true, clear: [[19588, -8275, 13, 42]],
     solid: [...roomWalls(19587, -8257, -0.11, 12.6, 41, 7, [['w', -1.5, 2.5], ['n', -3, 3]]), ...roomWalls(19590.5, -8297, -0.11, 14, 34, 11, [['s', -3, 3]])],
     halls: [{ name: 'Buffalo Bill Museum', kind: 'hall', x: 19587, z: -8257, w: 12.6, d: 41, rot: -0.11, ly: 3.6 },
@@ -336,6 +340,15 @@ function doorGaps(L, solid) {
 // draws it (its glass and the panel under it, up to 2.95 m: the transom stays), and the model makes no collision in the
 // room or round it to head height (meshSolid halls), so the room's own walls and doorway are what you walk into.
 const walkIns = []; // the region stores' rooms
+// L.emptied: [x0, x1, z0, z1, height]: what the model's own rooms (_int) have in that box goes, for a room built by hand
+function emptyRoom(L) {
+  const [x0, x1, z0, z1, h] = L.emptied, v = new THREE.Vector3(); L.obj.updateMatrixWorld(true);
+  L.int.traverse((o) => {
+    const idx = o.isMesh && o.geometry?.index, pos = idx && o.geometry.attributes.position; if (!pos) return; let n = 0;
+    for (let t = 0; t < idx.count; t += 3) { let all = true; for (let k = 0; k < 3 && all; k++) { v.fromBufferAttribute(pos, idx.getX(t + k)).applyMatrix4(o.matrixWorld); all = v.x > x0 && v.x < x1 && v.z > z0 && v.z < z1 && v.y < L.y + h; } if (all) { const a = idx.getX(t); idx.setX(t + 1, a); idx.setX(t + 2, a); n++; } }
+    if (n) idx.needsUpdate = true;
+  });
+}
 function cutWalkIns(L, root) {
   const cuts = walkIns.filter((r) => Math.hypot(r.x - L.x, r.z - L.z) < 400);
   if (!cuts.length) return;
@@ -405,7 +418,7 @@ function placeModel(L, g) {
   if (L.int && L.own) { L.int.visible = false; L.int.traverse((m) => { m.receiveShadow = true; }); }
   L.rooms = L.halls?.map((h) => addHall({ ...h, y: h.abs ?? L.y + (h.up ?? 0.02) }));
   cutShopDoors(L.shops, root);
-  openDoors(L, root); cutWalkIns(L, root);
+  openDoors(L, root); cutWalkIns(L, root); if (L.emptied && L.int) emptyRoom(L);
   meshSolid(L, root);
   L.onLoad?.(root);
 }

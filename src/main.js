@@ -5590,7 +5590,7 @@ function seatPeople(dt) {
 function updateWorldLife(dt, nowMs, t) {
   weather.indoors = !!interior.room;
   edgeHaze(dt);
-  weather.room = !!interior.room?.under || interior.room?.store?.name === 'Davenport Bank'; // (daynight.js: indoor fill light in every room under the street)
+  weather.room = !!interior.room?.under || !!interior.room?.lit || interior.room?.store?.name === 'Davenport Bank'; // (daynight.js: indoor fill light in every room under the street)
   const thunder = updateDayNight(dt, !playing && creator.active ? creatorClk : adm.clockFrozen ?? nowMs + adm.clockOff, camera.position); // admin time cheats (local only); the creator's lineup has its own afternoon light
   if (thunder) setTimeout(() => fx.soundThunder(0.6 + Math.random() * 0.4), thunder * 1000);
   const n = weather.night;

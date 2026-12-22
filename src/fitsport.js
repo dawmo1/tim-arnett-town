@@ -9,8 +9,8 @@ import { PIN_PROFILE, SPOTS, LANE, HALF, GUT_W, GUT_D, BALL_R, DECK_END } from '
 const PI = Math.PI, _c = new THREE.Color();
 
 export const sportMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, metalness: 0.02, side: THREE.DoubleSide }); sportMat.name = 'sport';
-const mapMats = new Map(), mapMat = (k, make, o) => { let m = mapMats.get(k); if (!m) mapMats.set(k, (m = new THREE.MeshStandardMaterial({ map: make(), metalness: 0, ...o }))); return m; };
-export const warmMats = () => [sportMat, lineMat, new THREE.MeshStandardMaterial({ map: new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1), roughness: 0.2 })];
+const mapMats = new Map(), mapMat = (k, make, { glow = 0, ...o }) => { let m = mapMats.get(k); if (!m) { mapMats.set(k, (m = new THREE.MeshStandardMaterial({ map: make(), metalness: 0, ...o }))); if (glow) { m.emissive.setHex(0xffffff); m.emissiveMap = m.map; m.emissiveIntensity = glow; } } return m; }; // (glow: lit a little by itself, as under its own lamp)
+export const warmMats = () => { const map = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); return [sportMat, lineMat, new THREE.MeshStandardMaterial({ map, roughness: 0.2 }), new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff })]; };
 const canvasTex = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; fn(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
 // a geometry with a colour on each vertex: col = a colour, or (x, y, z) => colour
 export function tint(g, col) { if (g.index) g = g.toNonIndexed(); const P = g.attributes.position, C = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) { _c.set(typeof col === 'function' ? col(P.getX(i), P.getY(i), P.getZ(i)) : col); C[i * 3] = _c.r; C[i * 3 + 1] = _c.g; C[i * 3 + 2] = _c.b; } g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.deleteAttribute('uv'); return g; }
@@ -145,7 +145,7 @@ const boardTex = () => canvasTex(1024, 1024, (g, W) => {
   g.fillStyle = '#e9ecef'; g.font = '700 74px "Barlow Condensed", Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; ORDER.forEach((n, i) => { const a = i * 18 * PI / 180; g.fillText(n, C + Math.sin(a) * 199 * k, C - Math.cos(a) * 199 * k + 4); });
 });
 // the board itself (faces +z, its middle at the origin): the fixed one in a room and the one played on are the same
-export function dartboard() { const m = new THREE.Mesh(new THREE.CircleGeometry(BMM / 1000, 48), mapMat('board', boardTex, { roughness: 0.85 })); m.name = 'dartboard'; return m; }
+export function dartboard() { const m = new THREE.Mesh(new THREE.CircleGeometry(BMM / 1000, 48), mapMat('board', boardTex, { roughness: 0.85, glow: 0.5 })); m.name = 'dartboard'; return m; }
 // a dart, its point at the origin and its flight towards +z
 export function dart(c = 0x2f7fff) {
   const b = tint(lathe([[0.0002, 0], [0.0011, 0.004], [0.0011, 0.03], [0.0034, 0.033], [0.0037, 0.05], [0.0034, 0.082], [0.0021, 0.084], [0.0021, 0.128], [0.0005, 0.13]], 10), (x, y) => (y < 0.031 ? 0xc9ced4 : y < 0.083 ? (Math.floor(y * 700) % 2 ? 0x8d9399 : 0xb9bfc6) : 0x17171a)).rotateX(PI / 2), out = [b];
@@ -160,3 +160,12 @@ export function dartCabinet(F, { mat = true, wood = 0x2a170d } = {}) {
   F.box(0, 2.3, 0.3, 0.5, 0.05, 0.09, 'powder', 0x17181b, { bevel: 0.01 }).rod([0, 2.3, 0.02], [0, 2.3, 0.3], 0.012, 'powder', 0x17181b, 6).glowBox(0, 2.272, 0.3, 0.44, 0.008, 0.06, 0xffeccb);
 }
 export const BOARD_Z = 0.0795, BOARD_Y = 1.73, THROW = 2.37; // the board mesh's place in the cabinet, the throwing distance
+// a table and a board somebody can play on. R = the room's { x, y, z, rot }; what they return goes on the spot (venues.js, poolhall.js)
+export function playTable(Fit, F, g, R, lx, lz, ry = 0, felt, o = {}) {
+  poolTable(F, lx, lz, ry, felt, { ...o, bare: true }); const c = Math.cos(R.rot), s = Math.sin(R.rot), n0 = g.children.length; idleBalls(Fit, g, lx, lz, ry);
+  return { x: R.x + lx * c + lz * s, y: R.y, z: R.z - lx * s + lz * c, ry: ry + R.rot, idle: g.children.slice(n0) };
+}
+export function playBoard(F, g, R, lx, lz, ry, o = {}) {
+  F.at(lx, lz, ry, () => dartCabinet(F, o)); const m = dartboard(), c = Math.cos(R.rot), s = Math.sin(R.rot); m.position.set(lx + Math.sin(ry) * BOARD_Z, BOARD_Y, lz + Math.cos(ry) * BOARD_Z); m.rotation.y = ry; g.add(m);
+  return { x: R.x + lx * c + lz * s, y: R.y, z: R.z - lx * s + lz * c, h: ry + R.rot, side: o.side || 1 };
+}

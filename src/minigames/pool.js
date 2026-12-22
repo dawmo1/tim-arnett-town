@@ -26,8 +26,9 @@ export default function pool(ctx) {
   // where somebody stands for a shot from (x, y) along a: back along the cue, clear of the table
   function stand(x, y, a) { const [bx, bz] = loc(x, y), dx = Math.sin(a), dz = Math.cos(a); let t = 0.72; for (; t < 3; t += 0.05) { const px = bx - dx * t, pz = bz - dz * t; if (Math.abs(px) > 0.76 + 0.3 || Math.abs(pz) > 1.315 + 0.3) break; } return [bx - dx * t, bz - dz * t, t]; }
   const WAIT = [[1.35, 1.75], [-1.35, 1.75], [1.35, -1.75], [-1.35, -1.75]].filter(([x, z]) => !o.clear || o.clear(...(([a, , b]) => [a, b])(W(x, 0, z))));
-  function waitAt() { const [cx, cz] = loc(cue().x, cue().y); return (WAIT.length ? WAIT : [[1.35, 1.75]]).slice().sort((a, b) => Math.hypot(b[0] - cx, b[1] - cz) - Math.hypot(a[0] - cx, a[1] - cz))[0]; }
-  function rest(isMe) { const [x, z] = waitAt(), [a, , b] = W(x, 0, z), h = Math.atan2(T.x - a, T.z - b); if (isMe) { st.placeMe(a, b, h); st.pose('cueStand'); } else if (w) { st.rivalAt(w, a, b, h); st.rivalPose(w, 'cueStand', 0, 1, 'cue'); } }
+  const SD = o.side ?? 1; WAIT.sort((a, b) => Math.sign(a[0] * SD) - Math.sign(b[0] * SD)); // (across from the wide camera first)
+  const waitAt = (isMe) => WAIT[isMe ? 1 : 0] || WAIT[0] || [isMe ? 1.35 : -1.35, 1.75]; // (never both on one spot)
+  function rest(isMe) { const [x, z] = waitAt(isMe), [a, , b] = W(x, 0, z), h = Math.atan2(T.x - a, T.z - b); if (isMe) { st.placeMe(a, b, h); st.pose('cueStand'); } else if (w) { st.rivalAt(w, a, b, h); st.rivalPose(w, 'cueStand', 0, 1, 'cue'); } }
   function wide(rate = 2.5) { const s = o.side ?? 1; st.view(W(1.62 * s, 1.94, 0), W(-0.1 * s, BED - 0.1, 0), 62, rate); }
   function takeAim(isMe, k) { // the body down on the shot, its hands on the cue
     const [x, z, t] = stand(cue().x, cue().y, ang), [a, , b] = W(x, 0, z), h = head(ang), [bx, bz] = loc(cue().x, cue().y), dx = Math.sin(ang), dz = Math.cos(ang), pull = pullOf(), P = (d, y) => { const q = W(bx - dx * d, y, bz - dz * d); return { x: q[0], y: q[1], z: q[2] }; };

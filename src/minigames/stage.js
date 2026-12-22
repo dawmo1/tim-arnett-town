@@ -51,10 +51,10 @@ export const rivalSay = (w, t) => { if (w && !w.dead) npc?.say(w, t, 2.6); };
 // the window's edge; a stick or the arrow keys give the same units a second). Hold the left button, Space, Enter, A or
 // the right trigger to load a shot and let go to play it: down(), up(). cancel(): right click / B while loading.
 export function controls(ctx, h) {
-  const root = ctx.root, held = new Set(); let on = false, cx = innerWidth / 2, cy = innerHeight / 2, px = null, py = null, rt = false, live = true;
+  const root = ctx.root, held = new Set(); let on = false, cx = innerWidth / 2, cy = innerHeight / 2, px = null, py = null, seen = false, rt = false, live = true;
   const press = () => { if (on || !live) return; if (h.down?.() !== false) on = true; }, let_go = () => { if (!on) return; on = false; h.up?.(); }, drop = () => { if (!on) return false; on = false; h.cancel?.(); return true; };
   const over = (e) => e.target.closest?.('button, .mg-setup, .mg-foot, a');
-  const mm = (e) => { cx = e.clientX; cy = e.clientY; if (px !== null && !over(e)) h.move?.(cx - px, cy - py, e.shiftKey, 'mouse'); px = cx; py = cy; };
+  const mm = (e) => { cx = e.clientX; cy = e.clientY; if (px !== null && !over(e)) h.move?.(cx - px, cy - py, e.shiftKey, 'mouse'); px = cx; py = cy; seen ||= cx > 12 && cy > 12 && cx < innerWidth - 12 && cy < innerHeight - 12; }; // (the screen's edges only count once the mouse has been inside)
   const md = (e) => { if (over(e)) return; if (e.button === 0) press(); else if (e.button === 2) drop(); }, mu = (e) => { if (e.button === 0) let_go(); };
   const wh = (e) => { if (over(e)) return; e.preventDefault(); h.wheel?.(Math.sign(e.deltaY || e.deltaX)); }, bl = () => { held.clear(); drop(); };
   root.addEventListener('mousemove', mm); root.addEventListener('mousedown', md); addEventListener('mouseup', mu, true); root.addEventListener('wheel', wh, { passive: false }); addEventListener('blur', bl);
@@ -67,7 +67,7 @@ export function controls(ctx, h) {
       let ax = 0, ay = 0; for (const k in AX) if (held.has(k)) { ax += AX[k][0]; ay += AX[k][1]; }
       const fine = held.has('ShiftLeft') || held.has('ShiftRight'), st = gamepad.active() ? gamepad.sticks() : null; const cv = (v) => (Math.abs(v || 0) < 0.14 ? 0 : v * Math.abs(v));
       if (st) { ax += cv(st.lx) || 0; ay += cv(st.ly) || 0; h.stick?.(cv(st.rx) || 0, cv(st.ry) || 0, dt); const r = (st.rt || 0) > 0.5; if (r !== rt) { rt = r; r ? press() : let_go(); } }
-      if (px !== null && !st) { if (cx <= 2) ax -= 1; else if (cx >= innerWidth - 3) ax += 1; if (h.edgeY && cy <= 2) ay -= 1; else if (h.edgeY && cy >= innerHeight - 3) ay += 1; }
+      if (seen && !st) { if (cx <= 2) ax -= 1; else if (cx >= innerWidth - 3) ax += 1; if (h.edgeY && cy <= 2) ay -= 1; else if (h.edgeY && cy >= innerHeight - 3) ay += 1; }
       if (ax || ay) h.move?.(ax * 420 * dt, ay * 420 * dt, fine, 'keys');
     },
     off() { live = false; on = false; root.removeEventListener('mousemove', mm); root.removeEventListener('mousedown', md); removeEventListener('mouseup', mu, true); root.removeEventListener('wheel', wh); removeEventListener('blur', bl); },
