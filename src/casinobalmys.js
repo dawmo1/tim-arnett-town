@@ -314,7 +314,7 @@ function build(store, y, K) {
   zone();
   // ---- the pit: three blackjack tables and roulette
   for (const [x, z] of [[9.6, -13.6], [16.2, -13.6], [10.4, -6.8]]) {
-    F.at(x, z, 0, () => fc.blackjack(F, rnd)); F.lamp(x, 2.5, z - 0.8, 0xffe6b8, 0.8, 1.9); cb(x, z - 0.8, 1, 0, 1.7, 0.85, 1.2);
+    F.at(x, z, 0, () => { fc.blackjack(F, rnd); fc.tableChairs(F, 1, 0x1f5a56); }); F.lamp(x, 2.5, z - 0.8, 0xffe6b8, 0.8, 1.9); cb(x, z - 0.8, 1, 0, 1.7, 0.85, 1.2);
     person(staff([0xffdbac, 0xc68642, 0x8d5524, 0xf1c27d][people.length % 4]), x, z + 0.6, PI, 'chat'); for (const a of [-0.9, 0.9]) some(0.35, x + Math.sin(a) * 2.2, z - Math.cos(a) * 2.2, -a);
     spot(x, z - 2.2, 1.6, 'blackjack', 0);
   }

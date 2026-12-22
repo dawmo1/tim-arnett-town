@@ -114,7 +114,7 @@ export default function craps(ctx) {
     if (!free()) return; if (!sumOf(bets)) { ctx.say('Put a bet down first: the pass line is a good start', 'bad', 2200); return; }
     m = pays(); last = Object.fromEntries(Object.entries(bets).filter(([k]) => ['pass', 'dont', 'field', 'crap', 'yo'].includes(k) || /^[ph]\d/.test(k))); if (!Object.keys(last).length) last = null;
     const lw = want(ctx.chips, sumOf(bets), CRAPS_RTP), d = throwDice(bets, point, lw, m);
-    rolling = { d, lw, t: 0, hit: 0, path: throwPath(F.L.roll, 22, d), L: F.L }; tray = []; N.clear(); rolls++;
+    rolling = { d, lw, t: 0, hit: 0, path: throwPath(F.L.roll, 22, d), L: F.L }; tray = []; N.clear(); rolls++; ctx.act('throw', 'follow');
     ctx.lockBet(true); ctx.say('Dice are out'); show();
   }
   // what the dice did: -> { back, stake, evs }

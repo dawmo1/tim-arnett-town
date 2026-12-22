@@ -45,6 +45,7 @@ import { initPhysics, updateRagdolls, ragdoll, release, ragPos, syncPhysics, set
 import { findLedge } from './people/ledge.js';
 import * as brawl from './people/brawl.js';
 import * as anim from './anim.js';
+import { isPlay } from './people/play.js';
 import * as combat from './combat.js';
 import * as cover from './cover.js';
 import * as unstick from './unstick.js';
@@ -91,6 +92,9 @@ import * as property from './property.js';
 import * as fur from './furniture.js'; // furniture and decor for your places (0.9.00)
 import * as modshop from './modshop.js';
 import * as propcut from './propcut.js';
+import * as playact from './playact.js';
+import * as drinks from './drinks.js';
+import * as entrance from './entrance.js';
 import { initThumbs } from './carthumbs.js';
 import * as ebikes from './ebike.js';
 import { applyMods, modsOf, horn as modHorn, armorMul } from './carmods.js';
@@ -2194,7 +2198,7 @@ let hurtKind = ''; // what the next damageMe is ('blast' | 'car' | 'fire' | 'mel
 let soakNext = 0.7, incBurn = null; // (Phase 10 ammo: the next hit's armor soak; an incendiary round's burn on us)
 function damageMe(dmg, by, bu, imp, src = null) {
   const kind = hurtKind; hurtKind = '';
-  if (me.dead || dmg <= 0 || adm.god || me.shield > 0 || casinoSafe(bu) || pvpOff(bu)) return; // (spawn protection: nothing hurts you for 30 s, unless you shoot)
+  if (me.dead || dmg <= 0 || adm.god || entrance.active() || me.shield > 0 || casinoSafe(bu) || pvpOff(bu)) return; // (spawn protection: nothing hurts you for 30 s, unless you shoot)
   sinceHurt = 0;
   if (src) ui.hurtFrom(angDiff(camYaw, Math.atan2(src.x - me.x, src.z - me.z)));
   dmg *= 0.38 * drugs.dmgTaken(); // the player is tougher than everyone else (about 2.6x the health, bar still reads 0-100; buffed from 0.45 2026-12-11); high on ice: tougher still
@@ -3555,7 +3559,7 @@ function updatePlayer(dt) {
     me.reloadT -= dt;
     if (me.reloadT <= 0) { const w = WEAPONS[me.weapon], a = ammoOf(me.weapon), n = UNLIMITED_AMMO ? w.mag - a.mag : Math.min(w.mag - a.mag, a.res); a.mag += n; takeRes(a, n); refreshWeaponHud(); }
   }
-  myAct = stage.act() || anim.update(dt); // the action playing now (src/anim.js), if any
+  { const pa = playact.update(dt); myAct = stage.act() || pa || anim.update(dt); if (pa) anim.update(dt); } // the action playing now (src/anim.js), if any
   if (me.yanked) { if (me.dead || me.ch.rag || me.veh || adm.fly) me.yanked = null; else { yankedStep(dt); me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; return; } }
   if (me.ch.getUp > 0) { if (me.veh || me.enter || me.swim || me.sky || me.move || adm.fly) me.ch.getUp = 0; else if (gettingUpStep(dt)) { me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; return; } }
   me.ch.g.visible = !me.hidden; // (hidden: a story cut-scene somewhere he isn't)
@@ -3579,7 +3583,7 @@ function updatePlayer(dt) {
   const pm = gamepad.move(me.veh && !me.seat ? 'drive' : 'foot'); // (a controller's stick / triggers)
   const fwd = still * clamp((keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) + pm.fwd, -1, 1);
   const side = still * clamp((keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + pm.side, -1, 1);
-  if (me.seat) rideUpdate(dt); else if (me.veh) { if (!modshop.drive(me.veh, dt) && !propcut.drive(me.veh, dt)) driveUpdate(dt, fwd, side); } else if (propcut.walk(dt)) { /* your door's cut-scene walks you (propcut.js) */ } else if (me.sky) skyStep(dt, fwd, side); else if (adm.fly) flyUpdate(dt, fwd, side); else if (me.swim && !me.move && !anim.busy()) swimStep(dt, fwd, side); else footUpdate(dt, fwd, side);
+  if (me.seat) rideUpdate(dt); else if (me.veh) { if (!modshop.drive(me.veh, dt) && !propcut.drive(me.veh, dt)) driveUpdate(dt, fwd, side); } else if (propcut.walk(dt) || entrance.walk(dt)) { /* your door's cut-scene walks you (propcut.js) */ } else if (me.sky) skyStep(dt, fwd, side); else if (adm.fly) flyUpdate(dt, fwd, side); else if (me.swim && !me.move && !anim.busy()) swimStep(dt, fwd, side); else footUpdate(dt, fwd, side);
   if (!me.veh) { me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; }
   unstickTick(dt, fwd, side);
   const w = WEAPONS[me.weapon];
@@ -3931,15 +3935,15 @@ function footUpdate(dt, fwd, side) {
   if (me.move || anim.busy()) { me.gx = me.gz = 0; me.pushT = 0; }
   brawl.tickBrawl(dt); // a dodge / counter / takedown playing (people/brawl.js)
   const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
-  if (anim.busy() && !me.move) { // an action holds you: doors, the counter, a seat, a minigame
+  if ((anim.busy() || playact.on()) && !me.move) { // an action holds you: doors, the counter, a seat, a minigame
     const sitting = anim.playing('sit') || anim.playing('stool');
     if (sitting && (fwd || side || me.sitAt?.bench?.broken)) standUp_(); // (a car took the bench out)
     else {
-      if (me.sitAt) { me.x = me.sitAt.x; me.z = me.sitAt.z; me.h = me.sitAt.h; }
-      me.moveSpeed = 0; me.vy = 0; me.netPose = 0; me.netK = 0;
+      if (me.sitAt && !playact.on()) { me.x = me.sitAt.x; me.z = me.sitAt.z; me.h = me.sitAt.h; }
+      const wk = playact.walking(); me.moveSpeed = wk; me.vy = 0; me.netPose = 0; me.netK = 0;
       me.ch.g.position.set(me.x, me.y, me.z); me.ch.g.rotation.set(0, me.h, 0);
       anim.holdProps(me.ch, myAct);
-      animateCharacter(me.ch, dt, { ...anim.poseFields(myAct), weapon: 'none', wmodel: null });
+      animateCharacter(me.ch, dt, wk ? { speed: wk, weapon: 'none', wmodel: null } : { ...anim.poseFields(myAct), weapon: 'none', wmodel: null });
       return;
     }
   }
@@ -4414,19 +4418,20 @@ function updateRobbery(dt) {
 function storeAt(x, z, r) { const c = !me.veh && cartNear(x, z, 3.5); return c ? { kind: 'food', name: 'Hot dog cart', x: c.x, z: c.z } : storeNear(x, z, r); }
 function enterRoom(st) {
   if (st.load && !interior.LAYOUTS[st.layout]) { st.load().then(() => enterRoom(st), () => ui.flashPrompt('The doors are stuck. Try again')); return; } // (a casino floor whose code loads with its building)
-  fadeEl.style.opacity = '1'; fx.soundRoomDoor(true);
-  setTimeout(() => {
+  fx.soundRoomDoor(true);
+  const go = () => {
     if (me.dead || respawning || me.busted) { fadeEl.style.opacity = '0'; return; } // (died or got busted on the doorstep: the body stays where it fell)
     me.outside = { x: st.x, z: st.z, y: W.groundHeight(st.x, st.z), h: st.face + Math.PI };
     const p = interior.enter(st, me.outside.y);
     if (me.swim) { me.swim = false; swim.reset(); } // (from the water's edge: the room floor is dry)
     me.x = p.x; me.y = p.y; me.z = p.z; me.vy = 0; me.h = 0; camYaw = 0;
     fadeEl.style.opacity = '0';
-  }, 350);
+  };
+  if (!entrance.walkIn(st, go, me)) { fadeEl.style.opacity = '1'; setTimeout(go, 350); }
 }
 function leaveRoom() {
-  fadeEl.style.opacity = '1'; fx.soundRoomDoor(true); setTimeout(() => fx.soundRoomDoor(false), 700);
-  setTimeout(() => {
+  fx.soundRoomDoor(true); setTimeout(() => fx.soundRoomDoor(false), 700);
+  const go = () => {
     if (me.dead || respawning || me.busted) { fadeEl.style.opacity = '0'; return; } // (the respawn takes you out of the room)
     const st = interior.room && interior.room.store;
     // the casino brings you back to its door; a storefront (e.g. passing out inside) puts you on the sidewalk outside;
@@ -4436,12 +4441,13 @@ function leaveRoom() {
     const k = o.exact ? 0 : 1.2, x = o.x + Math.sin(o.h) * k, z = o.z + Math.cos(o.h) * k;
     me.x = x; me.z = z; me.y = W.groundHeight(x, z); me.vy = 0; me.vx = me.vz = 0; me.h = o.h; camYaw = o.h; camPitch = 0.12; resetCamDist(); me.move = null;
     fadeEl.style.opacity = '0';
-  }, 350);
+  };
+  if (blackedOut() || !entrance.walkOut(interior.room?.store, go, me)) { fadeEl.style.opacity = '1'; setTimeout(go, 350); }
 }
 // out of whatever room you're in (casino, your place, a shop's hidden room), with everything it set: walking out drops a
 // robbery; the room's lighting, sky, minimap, police cover and sound follow interior.room on the next frame
 function outOfRoom() {
-  myGuests.clear(); // (the guests I let in were for that visit)
+  playact.drop(); myGuests.clear(); // (the guests I let in were for that visit)
   const R = interior.room;
   if (R?.store) { Object.assign(R.store, { alarmed: false, alarm: false, progress: 0 }); R.held = false; }
   if (me.sitAt) standUp_();
@@ -4483,7 +4489,7 @@ function useStore() {
     if (biz.useRoom(me, interior.room)) return true; // a business you own: the laptop (biz.js)
     if (useVenue(me)) return true; // bars and the casino: drinks, pool, darts, slots, blackjack, roulette
     const seat = seatNear(me); // a free bar stool or booth seat
-    if (seat) { me.sitAt = seat; anim.play(seat.pose === 'coffee' ? 'stool' : 'sit', 6, { loop: true }); return true; }
+    if (seat) { me.sitAt = seat; anim.play(seat.pose === 'coffee' ? 'stool' : 'sit', 6, { loop: true }); if (seat.pose === 'coffee') playact.stool(me, seat); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.clerk?.dead) { ui.flashPrompt('Nobody is serving'); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'guns') { const name = interior.room.store.name; setGunStore(name); openShop(name, gunShopItems(), gunShopItems); return true; }
     if (canBuyAtCounter()) { const basic = () => [...story.counterItems(), ...lottoItems(interior.room.store), ...snackItems(interior.room.store)]; openShop(interior.room.store.name, basic(), basic, { onClose: leaveCounter }); return true; }
@@ -4509,11 +4515,11 @@ function useStore() {
     return true;
   }
   if (st.kind === 'casino' || st.story || st.under) { enterRoom(st); return true; } // (story mode's Eau Bro too) other shops are buildings you walk into (interiors.js)
-  if (st.kind === 'food') { if (me.hp >= 100) { ui.flashPrompt("You're not hungry"); return true; } if (!payCounter(8, 'Hot dog')) { ui.flashPrompt('A hot dog is $8'); return true; } me.hp = Math.min(100, me.hp + 30); fx.soundCash(); ui.flashPrompt('Hot dog: +30 health'); me.h = Math.atan2(st.x - me.x, st.z - me.z); anim.play('give', 0.55).then('eat', 1.8); return true; }
+  if (st.kind === 'food') { if (me.hp >= 100) { ui.flashPrompt("You're not hungry"); return true; } if (!payCounter(8, 'Hot dog')) { ui.flashPrompt('A hot dog is $8'); return true; } me.hp = Math.min(100, me.hp + 30); fx.soundCash(); ui.flashPrompt('Hot dog: +30 health'); me.h = Math.atan2(st.x - me.x, st.z - me.z); anim.play('give', 0.55); drinks.holdFood('hotdog'); return true; }
   if (st.kind === 'meds') { openShop('Hospital Pharmacy', [{ label: 'Full heal', sub: 'Restores full health', price: 60, ok: () => me.hp < 100, buy: () => { me.hp = 100; } }]); return true; }
   return false;
 }
-function standUp_() { me.sitAt = null; anim.stop(); }
+function standUp_() { me.sitAt = null; anim.stop(); playact.end(); }
 // ---- property (property.js): your door, your rooms, your garage
 let padSkip = null; // the garage spot you just drove out onto: E there gets you out, until you've driven off it
 // part: 'home' or 'garage' (property.js builds one room at a time); atCar: having just parked, stand by that car
@@ -5342,6 +5348,13 @@ function clearAmbient(x, z, h, T, ign) {
     if (!spotClear([v], x, z, h, T, { margin: 0.6 })) resetVehicle(v);
   }
 }
+let roomWas = null;
+// walking in and out of the casinos and other places (entrance.js), what you hold to eat or drink (drinks.js)
+entrance.initEntrance({ fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; }, lock: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; }, dead: () => !!(me.dead || respawning || me.busted),
+  quiet: () => playing && !me.dead && !respawning && !me.busted && wanted.stars === 0 && !inCombat() && !heist.busy() && !cheist.busy() && !story.busy() && !propcut.active() && !modshop.active(), headroom: () => interior.room?.ceil ?? 3.2,
+  pose: (x, y, z, h, speed, dt) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = 0; me.vx = me.vz = 0; me.moveSpeed = speed; me.netPose = 0; me.netK = 0; myAct = null; me.ch.g.visible = true; me.ch.g.position.set(x, y, z); me.ch.g.rotation.set(0, h, 0); animateCharacter(me.ch, dt, { speed, weapon: 'none', wmodel: null }); },
+  place: (x, y, z, h) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; camYaw = h; camPitch = 0.12; resetCamDist(); me.moveSpeed = 0; me.ch.g.position.set(x, y, z); } });
+drinks.initDrinks({ me: () => me, fists: () => { if (me.weapon) selectWeapon(0); }, sound: (n) => { if (n === 'bite') return; fx.play(n, 0.25, { bus: 'ui' }); }, busy: () => aiming || !!me.move || me.weapon !== 0 || !!combat.meleeNow() || (anim.busy() && !['give', 'take', 'sit', 'stool', 'door'].includes(anim.name())) });
 // your house and garage doors' cut-scenes (propcut.js)
 propcut.initPropcut(scene, { lock: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; }, fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; },
   pose: (x, y, z, h, speed, dt) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = 0; me.vx = me.vz = 0; me.moveSpeed = speed; me.netPose = 0; me.netK = 0; myAct = null; me.ch.g.visible = true; me.ch.g.position.set(x, y, z); me.ch.g.rotation.set(0, h, 0); animateCharacter(me.ch, dt, { speed, weapon: 'none', wmodel: null }); },
@@ -5384,6 +5397,7 @@ if (!STORY) {
 }
 phone.addContact({ name: 'Rook', color: '#37474f', menu: (push, note, render) => biz.phoneMenu(push, note, render) }); // your business associate
 stage.init({ scene, me });
+playact.initPlayact({ others: () => remotes.values(), drink: drinks }); interior.setFolk(playact.folkAct);
 initVenues({ openShop, closeShop, clothingItems, openClothes, face: (h) => { me.h = h; camYaw = h; camPitch = 0.12; me.vx = me.vz = 0; me.move = null; } }); // (face: turned to the table or machine you sit down at)
 passive.initPassive({ // passive mode (src/passive.js): the phone's Passive app switches it
   online: () => net.online && playing && !STORY, dead: () => me.dead, stars: () => wanted.stars, inCombat: () => inCombat(),
@@ -5473,8 +5487,7 @@ crews.initCrews({ // crews, turf and wars (src/crews.js; nothing in story mode).
   feed: (t) => ui.addFeed(t), announce: (t, sub, col) => ui.announce(t, sub, col), text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow(),
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
 });
-initSnacks({ heal: (n) => { me.hp = Math.min(100, me.hp + n); }, eat: (kind) => eatIt(kind) });
-function eatIt(kind) { if (!me.veh && !me.dead) anim.play('eat', 3.2); void kind; }
+initSnacks({ heal: (n) => { me.hp = Math.min(100, me.hp + n); }, eat: (kind, booze) => drinks.holdFood(kind, { booze }) }); // (src/drinks.js: in your hand, bite by bite)
 initScratchMenu({ dirty: markDirty, ready: () => profileReady, save: () => saveNow(), feed: (t) => ui.addFeed(t), flash: (t) => ui.flashPrompt(t), closeShop: () => closeShop() }); // scratch-off tickets (src/scratch.js)
 luck.initLuck({ on: () => profileReady && net.online && !STORY, guest: () => account().guest }); // (src/luck.js)
 ladder.initLadder({ ready: () => profileReady && playing && net.online, announce: (t, sub, col) => ui.announce(t, sub, col), sound: () => fx.soundGoal() }); // the goals ladder (src/ladder.js)
@@ -5850,7 +5863,7 @@ function updateWorldLife(dt, nowMs, t) {
 }
 
 // while a minigame is open, the player plays it in the world too: at the slots, the card table (pool, darts and the other sports pose themselves: minigames/stage.js)
-const MG_POSE = { slots: ['slots', 2.2], blackjack: ['table', 3], roulette: ['table', 3], craps: ['table', 3], baccarat: ['table', 3], threecard: ['table', 3], videopoker: ['slots', 2.2], keno: ['slots', 2.6], races: ['slots', 2.6] };
+const MG_POSE = {}; // (the casino games: playact.js)
 let lastMg = null;
 function poseForMinigame() {
   const mg = minigames.current();
@@ -5916,10 +5929,10 @@ function update(dt, t) {
   safe('amb', amb.updateAmb, dt);
   updateEmergency(dt, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, camView(), tSec);
   safe('landmarks', updateLandmarks, dt, tSec, { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z }, weather.night);
-  interior.updateRoom(dt, me, threatState);
+  interior.updateRoom(dt, me, threatState); if (interior.room !== roomWas) { roomWas = interior.room; if (roomWas && !roomWas.under) entrance.hall(roomWas, me); }
   property.update(dt, me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, !!me.veh && !me.seat);
   modshop.update(dt, me);
-  propcut.update(dt, me);
+  propcut.update(dt, me); entrance.tick(); safe('drinks', drinks.tick, dt);
   if (padSkip && !property.padNear(me.veh ? me.veh.x : me.x, me.veh ? me.veh.z : me.z, 9)) padSkip = null;
   safe('dealers', updateDealers, dt, me, threatState);
   safe('biz', biz.updateBiz, dt, me, wanted.stars);
@@ -5982,7 +5995,7 @@ function netSend(dt) {
 }
 
 // the player's action for other players: [code (negative = mirrored), progress] in s[21], s[22] (src/anim.js)
-function actNet() { const fn = fallNet(me.ch); if (fn) return [anim.codeOf(fn[0]), fn[1]]; if (me.ch.getUp > 0 && !myAct) return [anim.codeOf(me.ch.getUpFace ? 'getUpFront' : 'getUpBack'), Math.round((1 - me.ch.getUp / (me.ch.getUpDur || 1.25)) * 100) / 100]; if (!myAct) { const sw = me.swim && !me.veh && me.netPose !== 8 && swim.netAct(); if (sw) return [anim.codeOf(sw.n), sw.k]; const cv = cover.netAct(); if (cv) return [anim.codeOf(cv.n) * cv.side, cv.k]; const c = combat.netAct(me.ch); return c ? [anim.codeOf(c.n), Math.round(c.k * 100) / 100] : [0, 0]; } const c = anim.codeOf(myAct.n); return [c * (myAct.side < 0 ? -1 : 1), Math.round((myAct.k || 0) * 100) / 100]; }
+function actNet() { const fn = fallNet(me.ch); if (fn) return [anim.codeOf(fn[0]), fn[1]]; if (me.ch.getUp > 0 && !myAct) return [anim.codeOf(me.ch.getUpFace ? 'getUpFront' : 'getUpBack'), Math.round((1 - me.ch.getUp / (me.ch.getUpDur || 1.25)) * 100) / 100]; if (!myAct) { const sw = me.swim && !me.veh && me.netPose !== 8 && swim.netAct(); if (sw) return [anim.codeOf(sw.n), sw.k]; const cv = cover.netAct(); if (cv) return [anim.codeOf(cv.n) * cv.side, cv.k]; const c = combat.netAct(me.ch); return c ? [anim.codeOf(c.n), Math.round(c.k * 100) / 100] : drinks.net() || [0, 0]; } const c = anim.codeOf(myAct.n); if (isPlay(myAct.n)) return [c, playact.netK() + drinks.netKind()]; return [c * (myAct.side < 0 ? -1 : 1), Math.round((myAct.k || 0) * 100) / 100]; }
 // Before you play: the city keeps streaming around menuFocus (where you're likely to start, then where you picked),
 // and the creator's lineup runs when it's open.
 function menuCamera(dt) {

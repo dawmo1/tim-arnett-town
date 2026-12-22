@@ -11,6 +11,8 @@ import * as friends from '../friends.js';
 import { startle } from '../life.js';
 import { ragdoll, release, standUp, carHit, fallFrom as ragFall } from '../ragdoll.js';
 import * as anim from '../anim.js';
+import { isPlay, remotePlay } from '../people/play.js';
+import * as drinks from '../drinks.js';
 import * as combat from '../combat.js';
 import * as sky from '../parachute.js';
 import * as mil from '../military.js';
@@ -207,6 +209,8 @@ export function updateRemotes(dt) {
       if (wr?.spin && r.ch.held?.userData.barrels && performance.now() - (r.lastShot || 0) < 500) r.ch.held.userData.barrels.rotation.z += dt * 40; // (their minigun spinning)
       let ra = anim.remoteAct(s[21], s[22]);
       if (ra && (ra.n === 'getUpFront' || ra.n === 'getUpBack')) { if (r.ch.getUp > 0) r.ch.getUp = Math.min(r.ch.getUp, (1 - ra.k) * (r.ch.getUpDur || 1.25) + 0.1); ra = null; } // (the get-up runs on its own clock from standUp: the code only keeps it in step)
+      const k0 = ra?.k, sat = ra && isPlay(ra.n); if (sat) ra = remotePlay(r, ra, dt); else r.playQ = null; // (at a table: their gesture on our clock)
+      if (drinks.remote(r, ra, dt, sat ? k0 : null)) ra = null; // (something to eat or drink in their hand)
       anim.holdProps(r.ch, inSky ? null : ra);
       if (inSky) {
         const had = !!r.rig, q = sky.remote(r, bits, +s[18] || 0, +s[19] || 0);

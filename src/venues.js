@@ -9,6 +9,8 @@ import * as fx from './fx.js';
 import { drink } from './drunk.js';
 import { addScripted, dropScripted, say } from './npc.js';
 import { net } from './net.js';
+import * as playact from './playact.js';
+import * as drinks from './drinks.js';
 import * as ui from './ui.js';
 
 let hooks = { openShop() {} };
@@ -30,18 +32,18 @@ async function play(kind, R, spot, me) {
     return;
   }
   gaming = true;
-  if (spot.h !== undefined && me) { me.x = spot.x; me.z = spot.z; hooks.face?.(spot.h); } // sit down square to the table or the machine
+  if (spot.h !== undefined && me) { hooks.face?.(spot.h); if (!playact.start(kind, spot, R, me)) { me.x = spot.x; me.z = spot.z; } } // sit down square to the table or the machine
   const sub = R.kind === 'casino' ? R.store.name + (kind === 'roulette' ? ' · European wheel' : kind === 'wheel' ? ' · One free spin a day' : '') : undefined; // which casino you're in
   let table = null;
   if (kind === 'poker' || kind === 'pokerhi') {
     const { TABLES } = await import('./poker.js'), k = kind === 'poker' ? 'low' : 'high';
-    if (!net.online) { ui.flashPrompt('Poker is played against other players: go online'); gaming = false; return; }
+    if (!net.online) { ui.flashPrompt('Poker is played against other players: go online'); gaming = false; playact.end(); return; }
     table = { id: (R.store.pid || slug(R.store.name)) + k, ...TABLES[k] }; kind = 'poker';
   }
   const chips = R.kind === 'casino' && CASINO_GAMES.has(kind); // (casino games are played with chips from the cage)
   try { await minigames.start(kind, { bet: BET[kind], sub: table ? R.store.name + ' · ' + table.name : spot.table || spot.board ? R.store.name : sub, chips, table: table || spot.table, board: spot.board, list: spot.list, ladder: spot.ladder, clear: spot.table && ((x, z) => inside(R, x, z, -0.45) && !(regulars.get(R.store) || []).some((w) => !w.dead && Math.hypot(w.x - x, w.z - z) < 0.55)) }); }
   catch (e) { console.warn('minigame', kind, e); ui.flashPrompt('Out of order'); }
-  gaming = false;
+  gaming = false; playact.end();
 }
 
 // ---------- the cashier cage: chips ----------
@@ -64,11 +66,12 @@ const DRINKS = [
   ['Beer', 'Domestic, on tap', 5, 0.15], ['Whiskey', 'Neat. The cheap stuff', 12, 0.35], ['Tequila shot', 'Salt, lime, regret', 7, 0.25],
   ['Cocktail', 'Something blue with an umbrella in it', 14, 0.2], ['Mississippi Mud Bomb', 'The house special. Nobody knows what is in it', 18, 0.5],
 ];
+const HELD = { Beer: 'beer', Whiskey: 'whiskey', 'Tequila shot': 'shot', Cocktail: 'cocktail', 'Mississippi Mud Bomb': 'mud' }; // (people/item.js)
 function drinkMenu(R, me) {
-  const items = DRINKS.map(([label, sub, price, add]) => ({ label, sub, price, buy: () => { drink(add); fx.play('clink', 0.35, { bus: 'ui' }); fx.play('gulp', 0.3, { bus: 'ui', t0: 0.7 }); } }));
+  const items = DRINKS.map(([label, sub, price, add]) => ({ label, sub, price, buy: () => { drinks.hold(HELD[label], { booze: add }); fx.play('clink', 0.35, { bus: 'ui' }); } }));
   const regs = regulars.get(R.store);
   if (R.store.food && me) items.push(...menuItems(R.store.food, me)); // a bar & grill's kitchen (a region store's food)
-  if (regs) items.push({ label: 'A round for the bar', sub: 'Everyone loves you. For a minute', price: 40, ok: () => regs.some((w) => !w.dead), buy: () => { drink(0.15); for (const w of regs) say(w, pick(CHEERS), 2.5); } });
+  if (regs) items.push({ label: 'A round for the bar', sub: 'Everyone loves you. For a minute', price: 40, ok: () => regs.some((w) => !w.dead), buy: () => { drinks.hold('beer', { booze: 0.15 }); for (const w of regs) { say(w, pick(CHEERS), 2.5); drinks.regular(w.ch, 'beer'); } } });
   return items;
 }
 
@@ -91,11 +94,14 @@ const MENUS = {
   cafe: [['Coffee', 'From the student-run cafe', 3, 5], ['Bagel', '', 3, 15], ['Energy drink', 'Finals week fuel', 4, 5]],
   grill: [['Cheeseburger basket', 'With fries and a pickle spear', 11, 45], ['Pork tenderloin', 'Twice the size of the bun, as the law requires', 10, 45], ['Wings', 'A dozen, hot', 12, 35], ['Cheese curds', 'Fried, squeaky', 7, 20]],
 };
+// what each of those is in the hand (a plate of food isn't carried about)
+const HELDAS = [[/margarita/i, 'margarita'], [/bloody/i, 'bloody'], [/cocktail/i, 'cocktail'], [/beer/i, 'beer'], [/coffee|latte/i, 'coffee'], [/water/i, 'water'], [/lemonade|iced tea/i, 'juice'], [/energy/i, 'can'], [/^pop$|shake/i, 'soda'], [/hot dog|egg roll/i, 'hotdog'], [/pretzel bites|fries|nachos|knots|curds/i, 'bag'], [/pretzel|bagel|muffin|cookie$/i, 'donut'], [/slice$|sample/i, 'candy']];
+const heldFor = (l) => HELDAS.find(([r]) => r.test(l))?.[1];
 function menuItems(key, me) {
   return (MENUS[key] || MENUS.concessions).map(([label, sub, price, hp = 0, booze = 0]) => ({
     label, sub: sub + (hp >= 100 ? ' · full health' : hp ? ` · +${hp} health` : ''), price,
     ok: () => booze > 0 || hp === 0 || me.hp < 100,
-    buy: () => { if (hp) me.hp = Math.min(100, me.hp + hp); if (booze) drink(booze); },
+    buy: () => { if (hp) me.hp = Math.min(100, me.hp + hp); const k = heldFor(label); if (k) drinks.hold(k, { booze }); else if (booze) drink(booze); },
   }));
 }
 
@@ -157,6 +163,7 @@ function fill(R) {
     w.floorY = R.y; // npc.js stands them on the bar floor instead of the ground under it
     w.drunk = Math.random() < 0.55; w.ph = Math.random() * 6;
     if (w.drunk && w.temper === 'normal' && Math.random() < 0.4) w.temper = 'brawler'; // liquid courage
+    if (st.pose !== 'chat' || Math.random() < 0.6) drinks.regular(w.ch);
     out.push(w);
   }
   return out;

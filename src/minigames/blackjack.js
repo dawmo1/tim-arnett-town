@@ -126,7 +126,7 @@ export default function blackjack(ctx) {
   }
   async function hit() {
     if (phase !== 'play') return;
-    phase = 'deal'; ctx.busy = true; buttons();
+    ctx.act('tap'); phase = 'deal'; ctx.busy = true; buttons();
     await draw(hand());
     if (ctx.closed) return;
     const t = total(hand().cards).t;
@@ -157,7 +157,7 @@ export default function blackjack(ctx) {
     if (h.aces || total(h.cards).t === 21) return next(); // split aces: one card each
     phase = 'play'; ctx.busy = false; buttons(); showTotals(); prompt();
   }
-  function stand() { if (phase === 'play') next(); }
+  function stand() { if (phase === 'play') { ctx.act('fold'); next(); } }
   // this hand is done: on to the next one (a split hand gets its second card now), or the dealer's turn
   async function next() {
     hand().done = true;
