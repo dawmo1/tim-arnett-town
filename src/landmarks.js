@@ -12,6 +12,7 @@ import * as W from './world.js';
 import { G, D, pointOnEdge, terrainHeight, railY, WATER_Y, lots, edgesNear, setWalkway } from './city/data.js';
 import { addBoxes, removeBoxes, makeBox } from './city/collide.js';
 import { hideGates } from './lockdam.js';
+import * as balmys from './balmys.js';
 import { mat } from './character.js';
 import { textTexture } from './util.js';
 import { WX } from './city/mats.js';
@@ -209,6 +210,7 @@ MODELS.push(
   // and the Hauberg Indian Museum
   RINT('lodge', 400, 6560, null, 220),
 );
+MODELS.push(balmys.MODEL); // Balmy's Quad Cities Casino (src/balmys.js)
 const LOAD = 700, DROP = 900;
 for (const L of MODELS) for (const [x, z, hw, hd] of L.clear) lots.extra.push({ x, z, fx: 0, fz: 1, hw, hd });
 let LM = null; // the four shared landmark materials, swapped in by name
@@ -237,7 +239,7 @@ function lmMats() {
   const neon = new THREE.MeshStandardMaterial({ ...base, roughness: 0.5, emissive: 0xffffff, emissiveIntensity: 0 });
   neon.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n\ttotalEmissiveRadiance *= vColor.rgb;'); };
   night.push([lit, 1.2], [inLit, 1.2], [neon, 2.5]);
-  LM = { lm_body: skinBody(new THREE.MeshStandardMaterial({ ...base, roughness: 0.85 }), WX), lm_house: skinBody(new THREE.MeshStandardMaterial({ ...base, roughness: 0.85 }), WX, true), lm_glass: skinGlass(new THREE.MeshStandardMaterial({ ...base, roughness: 0.1, metalness: 0.35 }), WX), lm_lit: lit, lm_neon: neon,
+  LM = { lm_body: skinBody(new THREE.MeshStandardMaterial({ ...base, roughness: 0.85 }), WX), lm_house: skinBody(new THREE.MeshStandardMaterial({ ...base, roughness: 0.85 }), WX, true), lm_glass: skinGlass(new THREE.MeshStandardMaterial({ ...base, roughness: 0.1, metalness: 0.35 }), WX), lm_lit: lit, lm_neon: neon, lm_copper: balmys.copperMat(),
     in_body: weathered(new THREE.MeshStandardMaterial({ ...base, roughness: 0.85 })), in_glass: new THREE.MeshStandardMaterial({ ...base, roughness: 0.1, metalness: 0.25 }), in_lit: inLit }; // (in_: the rooms inside, which keep their painted surfaces)
   // the same four for the far levels (_lod1), which get no shadows: a material drawn both with and without shadows
   // makes three.js work out its shader settings again at every switch between the two (each frame, downtown)
@@ -257,8 +259,9 @@ export function setLandmarkCut(b) { // { x0, x1, y0, y1, z0, z1 } or null
   CUT[0].constant = o.x0; CUT[1].constant = -o.x1; CUT[2].constant = o.z0; CUT[3].constant = -o.z1; CUT[4].constant = o.y0; CUT[5].constant = -o.y1;
 }
 setLandmarkCut(null);
-export const landmarkMats = () => [...Object.values(lmMats()), ...Object.values(LMF), chaseMat(true), chaseMat(false)]; // for main.js's shader prewarm
+export const landmarkMats = () => [...Object.values(lmMats()), ...Object.values(LMF), chaseMat(true), chaseMat(false), ...balmys.warmMats()]; // for main.js's shader prewarm
 function initModels() {
+  { const L = MODELS.find((m) => m.file === 'balmys'); L.onLoad = (root) => balmys.onLoad(root, chaseMat(true), lmMats().lm_neon); L.onUnload = balmys.onUnload; }
   // the I-74 twin basket-handle arches over the main span (landmarks/i74.glb): centre and heading from OSM (the
   // carriageways cross the main span at x 5482 / 5520, z 455, bearing 169 deg). The map's bridge profiles hold the deck
   // level across the main span at 18 m over the river (tools/bridge-profile.mjs KNOWN), where the arches' feet are.
@@ -502,7 +505,7 @@ export const modelState = (id) => { const L = MODELS.find((m) => m.id === id); r
 let modelT = 0;
 // Window frames on a model you're near (skins.js windowTrim): made once the player is within TRIM of its edge (one model a
 // look, so a town's models never all come at once), shown only that close, gone with the model.
-const TRIM = 120, BARE = new Set(['figge', 'deerehq', 'arena', 'i74']); // (BARE: glass walls with bars of their own)
+const TRIM = 120, BARE = new Set(['figge', 'deerehq', 'arena', 'i74', 'balmys']); // (BARE: glass walls with bars of their own)
 let trimmed = false;
 function trimWindows(L, focus) {
   const lod0 = L.obj.children[0]?.levels?.[0]?.object; if (!lod0) return;
@@ -1121,7 +1124,7 @@ export function updateLandmarks(dt, tSec, focus, n) {
   if (fountain) { fountain.scale.y = 0.85 + Math.sin(tSec * 2.1) * 0.15; }
   if (casino.wheel) casino.wheel.rotation.z += dt * 0.6;
   updateCasino(dt, tSec, n);
-  settleCasino(focus);
+  settleCasino(focus); balmys.update(focus);
   updateFerry(tSec, focus);
   // barges
   if (riverPath) for (const b of barges) {

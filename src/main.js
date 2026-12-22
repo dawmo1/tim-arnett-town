@@ -117,6 +117,7 @@ import * as crewbiz from './crewbiz.js'; // crew businesses (the Crew app's Busi
 import * as heist from './heist.js'; // crew bank heists (the Crew app's Heists tab; the bank: src/heistbank.js)
 import * as snap from './snap.js'; // Instasnap: the phone's camera and photo feed (the app: src/web/sites/instasnap.js)
 import { scoutHint } from './events/heist.js';
+import { store as balmysStore } from './balmys.js';
 import * as cheist from './cheist.js'; // the casino heist (The Lucky Arnett; the place: src/heistcasino.js)
 import { cscoutHint } from './events/cheist.js';
 import { initPayouts } from './payouts.js';
@@ -682,7 +683,7 @@ function storeList(all) {
     const type = STORE_TYPE[s.kind];
     // minimap: gun stores, garages and the casino from anywhere, robbable stores within 400 m (more would pile up on its edge),
     // clothes and bars only within 150 m; dimmed while the till is empty
-    if (type && (all || s.kind === 'guns' || s.kind === 'body' || s.kind === 'casino' || s.kind === 'furniture' || Math.hypot(s.x - me.x, s.z - me.z) < (s.kind === 'rob' ? 400 : 150))) out.push({ x: s.x, z: s.z, type, name: s.kind === 'casino' ? 'The Arnett Belle casino' : s.name, dim: s.cooldown > 0 });
+    if (type && (all || s.kind === 'guns' || s.kind === 'body' || s.kind === 'casino' || s.kind === 'furniture' || Math.hypot(s.x - me.x, s.z - me.z) < (s.kind === 'rob' ? 400 : 150))) out.push({ x: s.x, z: s.z, type, name: s.name === 'The Arnett Belle' ? 'The Arnett Belle casino' : s.name, dim: s.cooldown > 0 });
   }
   // the casinos only join the store list once their building streams in (the Arnett Belle with the riverfront tile, the
   // Isle Casino with its landmark), so from across town their icons were missing: a fixed spot until the real one exists
@@ -4223,7 +4224,7 @@ function updateRobbery(dt) {
     st.progress = 0; st.cooldown = casino ? 900 : 300; st.alarm = false; R.held = false; R.eRob = false;
     addCash(take, `robbed ${st.name}`);
     R.clerkAct = { at: performance.now(), seq: [['give', 0.7]] }; anim.play('take', 0.6, { lock: false, prop: 'moneybag' }); // the bag comes over the counter
-    if (casino) { goalDone('casino'); market.event('casino'); } else { eco.robbed++; checkCountGoals(); }
+    if (casino) { goalDone('casino'); if (st.name === 'The Arnett Belle') market.event('casino'); } else { eco.robbed++; checkCountGoals(); }
     ui.announce(casino ? 'CASINO ROBBED' : 'STORE ROBBED', `${st.name} · +$${take.toLocaleString('en-US')}`, '#8fe38a');
     fx.soundCash();
   }
@@ -5400,6 +5401,7 @@ story.rage.initRage({ me: () => me, say: (t) => say(me, t, 2.5), fade: (on) => {
     for (const w of [...walkers]) { const dx = w.x - me.x, dz = w.z - me.z, d = Math.hypot(dx, dz); if (d < r && d > 0.5 && !w.dead && !w.scripted) hurtWalker(w, 45 + Math.random() * 40, dx / d, dz / d, { x: w.x, y: (w.y || 0) + 1.2, z: w.z }, 6); }
     blastProps(me.x, me.y, me.z, r * 0.6);
   } });
+if (!STORY) stores.push(balmysStore()); // Balmy's Quad Cities Casino in Rock Island (src/balmys.js, src/casinobalmys.js)
 initBridgeLights(scene); // the I-74 and Centennial arches' glow at night (src/bridgelights.js)
 initLandmarks(scene, {
   onCasino: (door, face) => { const st = { name: 'The Arnett Belle', kind: 'casino', x: door.x, z: door.z, face, cooldown: 0, progress: 0 }; stores.push(st); return st; },

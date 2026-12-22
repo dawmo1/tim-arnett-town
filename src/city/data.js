@@ -9,6 +9,7 @@ export const C = { lawn: 0, water: 1, park: 2, wood: 3, parking: 4, paved: 5, in
   farm: 14, meadow: 15, orchard: 16, golf: 17, rail: 18, wetland: 19, creek: 20, pond: 21, residential: 22, scrub: 23, farmyard: 24, quarry: 25 };
 
 import { houseDataNear } from './houses.js';
+import { lawns } from '../regions/balmys-plants.js';
 import { loadRegionsNear, onRegion, nameFor, loaded as regionsLoaded } from '../regions/index.js';
 export const D = { index: null, roads: null, overview: null, coarse: null };
 const base = new URL('../../data/', import.meta.url);
@@ -60,7 +61,7 @@ export function fetchTile(tx, tz) {
   if (pending.has(key)) return pending.get(key);
   const ox = tx * TILE, oz = tz * TILE;
   const p = Promise.all([rawTile(key), lotsReady(ox + TILE / 2, oz + TILE / 2), loadRegionsNear(ox + TILE / 2, oz + TILE / 2), houseDataNear(ox + TILE / 2, oz + TILE / 2)]).then(([j]) => {
-    const t = { key, tx, tz, ox, oz, h: decodeHeights(j), c: decodeClasses(j), b: regionNames(clearLots(j.b, ox, oz), ox, oz), t: clearTrees(j.t, ox, oz), k: j.k, e: j.e.filter((id) => G.edges[id]), p: j.p || {}, l: j.l || {}, a: j.a || {}, used: performance.now() };
+    const t = { key, tx, tz, ox, oz, h: decodeHeights(j), c: lawns(decodeClasses(j), ox, oz), b: regionNames(clearLots(j.b, ox, oz), ox, oz), t: clearTrees(j.t, ox, oz), k: j.k, e: j.e.filter((id) => G.edges[id]), p: j.p || {}, l: j.l || {}, a: j.a || {}, used: performance.now() };
     tiles.set(key, t); pending.delete(key);
     return t;
   }).catch((e) => { pending.delete(key); throw e; });

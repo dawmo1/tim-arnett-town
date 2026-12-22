@@ -2,6 +2,7 @@
 // four Blender models (Quarters One, the two rows of Rodman Avenue stone shops, the downtown gateway arch + letters).
 // Sources and open questions: docs/regions/rock-island.md. Models: assets/src/regions/rock-island/ri_models.py.
 // Pure data. Coordinates: game metres (x east, z south), from OSM via tools/map-config.mjs project().
+import { PLANTS } from './balmys-plants.js'; // the grounds of Balmy's casino
 const SHOP_H = 15;
 // stone shop collision: oriented boxes [cx, cz, halfX, halfZ, height, base, heading] from the OSM outlines (Armory Row, heading 0.034)
 const ARMORY = [[2547.2, 528.6, 2.1, 10.4], [2548.8, 576.0, 2.1, 10.6], [2582.9, 550.4, 32.9, 46.1], [2631.6, 571.3, 15.1, 10.5], [2655.6, 548.0, 9.6, 45.4],
@@ -47,7 +48,7 @@ export default {
     { kind: 'tree', x: 256, z: 1334, tree: 0 }, { kind: 'tree', x: 274, z: 1330, tree: 0 }, { kind: 'tree', x: 272, z: 1352, tree: 2 },
     { kind: 'prop', prop: 'bench', x: 264, z: 1346 }, { kind: 'prop', prop: 'bench', x: 278, z: 1342 },
     { kind: 'prop', prop: 'planter', x: 238, z: 1395 }, { kind: 'prop', prop: 'planter', x: 255, z: 1430 }, { kind: 'prop', prop: 'planter', x: 238, z: 1460 },
-    ...LIGHTS,
+    ...LIGHTS, ...PLANTS,
     // Schwiebert Riverfront Park (101 17th St): entrance sign on 1st Ave, benches on the promenade
     { kind: 'sign', x: 175, z: 1252, h: 0, text: 'SCHWIEBERT RIVERFRONT PARK', style: 'shop', w: 3.2 },
     ...[190, 230, 270, 310, 350, 390].map((x) => ({ kind: 'prop', prop: 'bench', x, z: 1172 })),

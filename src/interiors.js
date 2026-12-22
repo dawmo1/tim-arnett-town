@@ -635,8 +635,11 @@ export function removeHall(R) {
   if (room === R) room = null;
 }
 // The casino: build its hidden room and return where to stand.
+// (a store with its own floor plan: store.layout names a builder that a layout module has put in LAYOUTS: casinobalmys.js)
+export const LAYOUTS = {};
 export function enter(store, groundY) {
-  leave();
+  leave(); const st = store;
+  if (st.layout && LAYOUTS[st.layout]) { room = LAYOUTS[st.layout](st, groundY - DEPTH, { scene, shared, sign, neon, basic, randomLook, makeCharacter, placeCharacter }); return { x: store.x, y: room.y, z: store.z - room.d / 2 + 1.6, h: 0 }; }
   room = buildRoom(store, store.x, groundY - DEPTH, store.z, 0, true);
   return { x: store.x, y: room.y, z: store.z - room.d / 2 + 1.6, h: 0 };
 }
