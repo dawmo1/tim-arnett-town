@@ -155,6 +155,7 @@ import * as passive from './passive.js'; // passive mode (Phase 4): no player da
 import * as scratch from './scratch.js'; // (the tickets you hold are part of the save)
 import { initScratchMenu, lottoItems } from './scratchmenu.js'; // scratch-off tickets: the gas stations' counters and the I menu
 import * as schoolzone from './schoolzone.js'; // no weapons round schools
+import * as throwarc from './throwarc.js'; // where a throw will land
 import * as yard from './yard.js'; // back-yard swings and trampolines
 import { initSnacks, snackItems, leaveCounter } from './snacks.js'; // gas stations and corner stores: snacks and drinks
 import * as imenu from './imenu.js'; // the interaction menu (I): inventory, wardrobe, vehicle, passive, crew, GPS, players
@@ -3075,6 +3076,15 @@ function spawnNade(g) {
   if (g.kind === 'rocket' || g.kind === 'shell' || g.kind === 'missile' || g.kind === 'gl') g.m.lookAt(g.m.position.x + g.vx, g.m.position.y + g.vy, g.m.position.z + g.vz);
   scene.add(g.m); grenades.push(g);
 }
+// the arc a throw would take right now (throwarc.js), with the same start and speed throwGrenade / fireLauncher use
+function throwPreview() {
+  const w = WEAPONS[me.weapon], on = playing && (w?.grenade || w?.launcher) && !me.dead && !me.rag && !me.ch.rag && !me.swim && !me.enter && !interior.room && !paused && !shopOpen && !phone.isOpen() && !wheelOpen && !(me.veh && !me.seat && !aiming) && (ammoOf(me.weapon).mag > 0 || hasRes(ammoOf(me.weapon)));
+  if (!on) { throwarc.update(null); return; }
+  const p = handPos(); let t;
+  if (w.launcher) { const { o, d } = aimRay(), h = raycast(o, d, 120), ht = Math.min(h.t, 120), tx = o.x + d.x * ht - p.x, ty = o.y + d.y * ht - p.y, tz = o.z + d.z * ht - p.z, tl = Math.hypot(tx, ty, tz), f = tl > 2 ? { x: tx / tl, y: ty / tl, z: tz / tl } : d; t = { x: p.x + f.x * 0.3, y: p.y + f.y * 0.3, z: p.z + f.z * 0.3, vx: f.x * 34, vy: f.y * 34 + Math.min(4, tl * 0.06), vz: f.z * 34, kind: 'gl', fuse: 4 }; }
+  else { camera.getWorldDirection(tmpDir); t = { x: p.x, y: p.y + 0.3, z: p.z, vx: tmpDir.x * 17, vy: tmpDir.y * 17 + 4, vz: tmpDir.z * 17, kind: w.molotov ? 'molotov' : w.sticky ? 'sticky' : 'nade', fuse: NADE_FUSE }; }
+  throwarc.update(t, aiming, raycast);
+}
 function throwGrenade(kind = 'nade') {
   me.swing = 1;
   camera.getWorldDirection(tmpDir);
@@ -5499,7 +5509,8 @@ crews.initCrews({ // crews, turf and wars (src/crews.js; nothing in story mode).
   feed: (t) => ui.addFeed(t), announce: (t, sub, col) => ui.announce(t, sub, col), text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow(),
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
 });
-yard.initYard({ scene, me, animate: (dt, air) => { myAct = air === undefined ? null : myAct; anim.holdProps(me.ch, myAct); animateCharacter(me.ch, dt, { ...anim.poseFields(myAct), weapon: 'none', wmodel: null, speed: 0, air }); }, sound: (k, x, z, v = 0) => fx.soundThud(k === 'boing' ? 0.12 + v * 0.015 : 0.06, x, z) });
+throwarc.initThrowArc(scene);
+yard.initYard({ scene, me, animate: (dt, air) => { if (air !== undefined) myAct = null; anim.holdProps(me.ch, myAct); animateCharacter(me.ch, dt, { ...anim.poseFields(myAct), weapon: 'none', wmodel: null, speed: 0, air }); }, sound: (k, x, z, v = 0) => fx.soundThud(k === 'boing' ? 0.12 + v * 0.015 : 0.06, x, z) });
 initSnacks({ heal: (n) => { me.hp = Math.min(100, me.hp + n); }, eat: (kind) => eatIt(kind) });
 function eatIt(kind) { if (!me.veh && !me.dead) anim.play('eat', 3.2); void kind; }
 initScratchMenu({ dirty: markDirty, ready: () => profileReady, save: () => saveNow(), feed: (t) => ui.addFeed(t), flash: (t) => ui.flashPrompt(t), closeShop: () => closeShop() }); // scratch-off tickets (src/scratch.js)
@@ -5973,7 +5984,7 @@ function update(dt, t) {
   safe('holidays', holidays.updateHolidays, dt, holCtx);
   { const p = me.veh || me; safe('lock15', lockdam.updateLock, dt, p.x, p.z, me.veh && me.veh.T.boat && !me.seat ? me.veh : null, vehicles, { horn: (x, z) => fx.soundHorn(0, x, z) }); }
   farCarsEnd();
-  updateGrenades(dt);
+  updateGrenades(dt); safe('throwarc', throwPreview);
   cj.update(dt);
   if (backs) takeBackStep(dt);
   seatPeople(dt);
