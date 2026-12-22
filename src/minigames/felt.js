@@ -211,6 +211,7 @@ const CSS = `
 .mg-ro:has(.mg-chip) { padding-right: 28px; } .mg-ro .mg-chip { right: 1px; top: 50%; transform: translateY(-50%); }
 .mg-tri { display: grid; grid-template-columns: auto repeat(3, 1fr) auto; gap: 3px; align-items: stretch; background: rgba(0,0,0,.6); padding: 4px 4px 4px 10px; } .mg-tri > span { display: grid; align-content: center; font-size: 15px; line-height: 1.1; } .mg-tri .mg-ro { background: #3a2a70; } .mg-tri .mg-ro.on { box-shadow: inset 0 -4px #ffd24a; }
 .mg-tri .bet { background: #7a2a9a; padding: 0 10px; }
+@media (max-height: 700px) and (min-width: 721px) { .mg-roads canvas { height: 58px !important; width: auto !important; } }
 @media (max-height: 780px) {
   .mg-ft { width: min(var(--w), 100%, calc((100vh - 262px) * var(--r))); margin: 8px; }
   .mg-row .mg-btn { min-width: 104px; font-size: 17px; padding: 4px 10px; }
