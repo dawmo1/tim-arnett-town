@@ -950,7 +950,7 @@ def build_shell(M, S, lo):
             z0, z1 = z0 - dz, z1 - dz
             pts = [(s0, z0 + sl), (s1, z0 + (z1 - z0) * 0.25), (s1, z1), (s0, z1 + sl * 0.6)]
         lampP = pts
-        pl = B.W2(rounded(dense(pts, 0.06, True), 0) if False else rounded(pts, st.get('lampr', 0.022), 3))
+        pl = B.W2(rounded(pts, st.get('lampr', 0.022), 3))
         kind = 'sealed' if H_.get('housing') == 'chrome' and not H_.get('proj', 2) else 'unit'
         region(pl, Cls(hp, 'lamp_head' if lo else 'chrome' if kind == 'sealed' else 'trim', lift(-0.028 if kind == 'sealed' else -0.05)))
         cx, cz = sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts)
@@ -1900,7 +1900,7 @@ def cabin_fit(M, S, B, lo):
     yb1 = yD - 0.60  # the dash's edge towards the driver
     if lo:
         for sx in M.sides():
-            box(M, (sx * xs, yD + 0.27, hz + 0.28), (0.46, 0.7, 0.12), RU if False else RF, 'interior', part)
+            box(M, (sx * xs, yD + 0.27, hz + 0.28), (0.46, 0.7, 0.12), RF, 'interior', part)
         if yRr is not None:
             box(M, (0, yRr + 0.27, hz + 0.25), (hwi * 2 - 0.16, 0.55, 0.12), RF, 'interior', part)
         z = top(0, B.ya + 0.1) - 0.05

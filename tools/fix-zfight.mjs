@@ -6,7 +6,7 @@
 // distances the model is drawn at (near plane 0.3 m: about 2 mm at 100 m, 8 mm at 200 m). Nothing else changes: same
 // nodes, attributes, colours and triangle order; only overlay vertices move, and only outwards.
 // Pairs are only compared within one drawn copy: the same top-level object (a car, a hair style, a rig part) and the
-// same level of detail (_hi / _lo / _lod0 / _lod1). Packed files (EXT_meshopt_compression) are unpacked, fixed and
+// same level of detail (_hi / _lo / _lod0 / _lod1; _hm / _lm are the mirrored halves of _hi / _lo). Packed files (EXT_meshopt_compression) are unpacked, fixed and
 // packed again with pack-glb.mjs.
 //   node fix-zfight.mjs [--dry] [--lift m] file.glb ...      (default lift: 8 mm for buildings, 2 mm for the rest)
 // Packed positions keep 1 mm precision however far out (pack-glb.mjs posBits), so the lifts survive packing.
@@ -66,9 +66,9 @@ function widePairs(T, liftOf) {
     list.forEach((A, i) => {
       for (const k of A.cells) for (const j of grid.get(k)) {
         if (j <= i) continue;
-        const key = i * 1e7 + j; if (seen.has(key)) continue; seen.add(key);
         const B = list[j];
-        if (A.n[0] * B.n[0] + A.n[1] * B.n[1] + A.n[2] * B.n[2] < cos4) continue;
+        if (A.n[0] * B.n[0] + A.n[1] * B.n[1] + A.n[2] * B.n[2] < cos4) continue; // (first: it turns most of them away)
+        const key = i * 1e7 + j; if (seen.has(key)) continue; seen.add(key);
         const differ = A.pr.mi !== B.pr.mi || (A.col && B.col && Math.abs(A.col[0] - B.col[0]) + Math.abs(A.col[1] - B.col[1]) + Math.abs(A.col[2] - B.col[2]) > 0.02);
         if (!differ) continue;
         // quick reject: B's corners all well off A's plane on one side
@@ -111,7 +111,7 @@ function fix(file) {
   const T = []; // triangles
   const prims = [];
   for (const it of inst) {
-    const g = it.chain[0] + (it.chain[0] === 'rig' ? '/' + it.chain[1] : '') + '#' + (it.chain.map((c) => (c.match(/_(hi|lo|lod\d)$/) || [])[1]).find(Boolean) || '');
+    const g = it.chain[0] + (it.chain[0] === 'rig' ? '/' + it.chain[1] : '') + '#' + (it.chain.map((c) => (c.match(/_(hi|lo|hm|lm|lod\d)$/) || [])[1]).find(Boolean) || '').replace('hm', 'hi').replace('lm', 'lo');
     json.meshes[it.mesh].primitives.forEach((p, pi) => {
       if ((p.mode !== undefined && p.mode !== 4) || p.attributes.POSITION === undefined) return;
       const pa = json.accessors[p.attributes.POSITION];
@@ -212,5 +212,5 @@ function fix(file) {
   return { pairs: pairs.length };
 }
 
-// a lifted overlay can land on a third layer (a sign on a band on a wall): go again, up to three times
-for (const f of files) for (let pass = 0; pass < 3; pass++) if (!fix(f.startsWith('/') ? f : process.cwd() + '/' + f).pairs || DRY) break;
+// a lifted overlay can land on a third layer (a sign on a band on a wall): go again, up to six times
+for (const f of files) for (let pass = 0; pass < 6; pass++) if (!fix(f.startsWith('/') ? f : process.cwd() + '/' + f).pairs || DRY) break;

@@ -382,7 +382,7 @@ def tow_body(M, S, total, yc, yR, lo):
     d = tip + P((0, 0.085, -0.02))
     tube(M, [d, d + P((0, 0, -0.62))], 0.007, 6, 'trim', 'cargo')
     k0 = d + P((0, 0, -0.62))
-    rbox(M, k0 + P((0, 0, -0.05)), (0.07, 0.12, 0.07), RF, 'lamp_tail' if False else 'implement', 'cargo')
+    rbox(M, k0 + P((0, 0, -0.05)), (0.07, 0.12, 0.07), RF, 'implement', 'cargo')
     tube(M, [k0 + P((0, 0, -0.1)), k0 + P((0, 0, -0.16)), k0 + P((0, 0.06, -0.22)), k0 + P((0, 0.02, -0.29)), k0 + P((0, -0.05, -0.25))], 0.014, 8, 'chrome', 'cargo')
     # the wheel lift, folded out low behind
     slab(M, -0.09, 0.09, yR - 0.55, yR + 0.3, 0.44, 0.6, 'trim', 'cargo')
@@ -455,7 +455,6 @@ def ambulance_body(M, S, total, yc, yR, lo):
         # compartment doors
         if sx > 0:
             hatch(M, (x, y0 + 0.36, 1.15), RX(1), 0.46, 0.6, 'paint2')
-            hatch(M, (x, y0 + 0.36, 1.9), RX(1), 0.46, 0.5, 'paint2') if False else None
         else:  # the side entry door
             hatch(M, (x, y0 + 0.95, 1.72), RX(-1), 0.86, 1.72, 'paint2', off=-0.004)
             pane(M, (x - 0.014, y0 + 0.95, 2.2), RX(-1), 0.6, 0.42)
@@ -466,7 +465,7 @@ def ambulance_body(M, S, total, yc, yR, lo):
         lite(M, (x, y0 - 0.018, 2.68), RF, 0.27, 0.13, m)
     # the back: two doors with windows, grab rails, lamp stacks, a diamond-plate step
     for sx in M.sides():
-        hatch(M, (0.44, yR, 1.78), RB, 0.85, 1.7, 'paint2', handle='r' if False else 'l' if False else None)
+        hatch(M, (0.44, yR, 1.78), RB, 0.85, 1.7, 'paint2', handle=None)
         pane(M, (0.44, yR + 0.016, 2.2), RB, 0.56, 0.46)
         for z in (1.15, 1.78, 2.4):
             cyl(M, (0.875, yR + 0.014, z - 0.06), (0.875, yR + 0.014, z + 0.06), 0.013, 8, 'chrome', 'cargo')

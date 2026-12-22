@@ -61,7 +61,6 @@ def build_schoolbus(key):
                 for x, m in ((0.98, 'lamp_tail'), (0.76, 'lamp_amber')):  # warning lamps over both ends, hooded
                     for y, R in ((yW, RF), (y1, RB)):
                         round_lite(M, (x if R is RF else x, y + (0.002 if R is RB else -0.002), 2.86), R, 0.085, m, 'body')
-                        arcband(M, (x, y, 2.86), 0.1, 0.02, -1, 1, 0.01, 'trim', 'body') if False else None
                 for z in (1.12, 1.5, 1.76):  # rub rails
                     slab(M, W / 2 - 0.02, W / 2 + 0.016, yW + (0.3 if z < 1.6 else 0.3), y1 - 0.18, z - 0.03, z + 0.03, 'trim', 'body', r=0.008) if z > 1.3 else (slab(M, W / 2 - 0.02, W / 2 + 0.016, yW + 1.1, rl - 0.75, z - 0.03, z + 0.03, 'trim', 'body', r=0.008), slab(M, W / 2 - 0.02, W / 2 + 0.016, rl + 0.75, y1 - 0.18, z - 0.03, z + 0.03, 'trim', 'body', r=0.008))
                 cab_mirrors(M, C, yW + 0.25, 2.2)
@@ -240,7 +239,7 @@ def build_stepvan(key, icecream=False):
                 nS = 9
                 for k in range(nS):
                     ya, yb = ys - 0.95 + 1.9 * k / nS, ys - 0.95 + 1.9 * (k + 1) / nS
-                    m = 'lamp_tail' if False else ('paint' if k % 2 else 'paint2')
+                    m = ('paint' if k % 2 else 'paint2')
                     prof = [(0.0, 0.0), (-0.18, 0.02), (-0.4, -0.06), (-0.6, -0.17), (-0.61, -0.26)]
                     skin(M, [[(p0.x + x, y, p0.z + z) for x, z in prof] for y in (ya, yb)], m, 'body', out=(-0.3, 0, 1))
                     skin(M, [[(p0.x + x, y, p0.z + z - 0.006) for x, z in prof] for y in (ya, yb)], m, 'body', out=(0.3, 0, -1))
@@ -259,7 +258,7 @@ def build_stepvan(key, icecream=False):
                 rbox(M, (0.35, yR - 1.0, H + 0.1), (0.7, 0.24, 0.8), RF, 'paint2', 'body', e=0.3)
             # the cone on the roof: a waffled cone, two scoops, a cherry
             c = Vector((0, yN + 1.05, H - 0.02))
-            spin(M, c, (0, 0, 1), [(0.0, 0.05), (0.62, 0.235), (0.66, 0.25), (0.7, 0.24)], 22 if not lo else 8, ['implement', 'wood' if False else 'implement', 'implement'], 'body', both=False, up=(0, 1, 0))
+            spin(M, c, (0, 0, 1), [(0.0, 0.05), (0.62, 0.235), (0.66, 0.25), (0.7, 0.24)], 22 if not lo else 8, ['implement', 'implement', 'implement'], 'body', both=False, up=(0, 1, 0))
             if not lo:
                 for k in range(8):
                     a = math.pi * k / 4
@@ -270,7 +269,7 @@ def build_stepvan(key, icecream=False):
                             rr = lerp(0.056, 0.238, t)
                             b = a + sg * t * 1.4
                             P.append(c + Vector((math.cos(b) * rr, math.sin(b) * rr, t * 0.62)))
-                        tube(M, P, 0.007, 4, 'caliper' if False else 'interior', 'body')
+                        tube(M, P, 0.007, 4, 'interior', 'body')
             for z, rr, m in ((0.86, 0.27, 'lamp_tail'), (1.13, 0.2, 'paint2')):
                 rbox(M, c + Vector((0, 0, z)), (rr * 2, rr * 2, rr * 1.8), RU, m, 'body', seg=(8, 6) if not lo else (4, 3), e=1.0)
             if not lo:
@@ -347,7 +346,6 @@ def rv_body(M, S, total, yc, yR, lo):
     pod(M, [(yb + 1.4, 3.27, 0.36, 0.16, 0.04, 0.4), (yb + 1.7, 3.27, 0.4, 0.23, 0.04, 0.35), (yb + 2.2, 3.27, 0.36, 0.17, 0.04, 0.4)], 'paint2', 'cargo', n=24, steps=3, cap=(0.4, 0.4))
     for y in (yb + 0.7, yR - 0.9):
         slab(M, -0.2, 0.2, y - 0.2, y + 0.2, 3.24, 3.34, 'trim', 'cargo', r=0.04)
-    rung_ladder(M, (0.86, yR + 0.09, 0.85), (0.86, yR + 0.09, 3.35), 0.3, (1, 0, 0), m='chrome', rail=0.022) if False else None
     for x in (0.52, 0.8):
         tube(M, [(x, yR + 0.0, 0.95), (x, yR + 0.09, 1.0), (x, yR + 0.09, 3.32), (x, yR - 0.35, 3.36), (x, yR - 0.4, 3.25)], 0.014, 8, 'chrome', 'cargo')
     for k in range(8):
@@ -521,7 +519,6 @@ def build_tractor(key):
             for x in (0.35, 0.66):
                 lite(M, (x, cy0 - 0.25, 2.95), RF, 0.17, 0.075, 'lamp_head', 'cabin')
             lite(M, (0.6, cy1 + 0.165, 2.95), RB, 0.17, 0.075, 'lamp_amber', 'cabin')
-            bike_mirror(M, 1, (0.86, 0.0, 2.5), (1.15, -0.1, 2.45), 'cabin') if False else None
             tube(M, [(0.84, 0.02, 2.75), (1.12, -0.12, 2.72), (1.14, -0.13, 2.55)], 0.012, 8, 'trim', 'cabin')
             rbox(M, (1.14, -0.14, 2.4), (0.17, 0.3, 0.05), RF, 'trim', 'cabin', e=0.4)
             panel(M, (1.14, -0.112, 2.4), RB, 0.13, 0.25, 'chrome', 'cabin')
@@ -1029,7 +1026,6 @@ def build_pontoon(key):
                 for y in (yF + 0.3, yR - 0.12):
                     tube(M, [(1.1, y - 0.07, 0.83), (1.1, y + 0.07, 0.83)], 0.01, 7, 'chrome', 'details')
                     cyl(M, (1.1, y, 0.78), (1.1, y, 0.83), 0.013, 8, 'chrome', 'details')
-                tube(M, [(0.3, yR - 0.02, 0.72), (0.3, yR + 0.12, 0.65), (0.3, yR + 0.14, 0.1)], 0.014, 8, 'chrome', 'details') if False else None
             for x in (0.72, 1.02):  # boarding ladder
                 tube(M, [(x, yR - 0.15, 0.78), (x, yR - 0.15, 1.25), (x, yR + 0.05, 1.25), (x, yR + 0.1, 0.8), (x, yR + 0.1, 0.05)], 0.013, 8, 'chrome', 'details')
             for z in (0.12, 0.35, 0.58):

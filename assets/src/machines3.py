@@ -134,12 +134,13 @@ def dump_body(M, S, total, yc, yR, lo):
     slab(M, -h + t, h - t, y0 + t, yR - 0.09, zb, zb + 0.05, 'steel', 'cargo')
     slab(M, -h + 0.06, h - 0.06, yR - 0.085, yR - 0.03, zb + 0.02, zt - 0.02, 'paint2', 'cargo')
     if lo:
-        slab(M, -h + 0.1, h - 0.1, y0 - 1.0, y0 + 0.02, zt + 0.12, zt + 0.17, 'paint2', 'cargo')
+        slab(M, -h + 0.1, h - 0.1, y0 - 1.0, y0 + 0.02, zt + 0.32, zt + 0.37, 'paint2', 'cargo')
+        slab(M, -h + 0.1, h - 0.1, y0 - 0.02, y0 + 0.04, zt, zt + 0.34, 'paint2', 'cargo')
         return tail3(M, yR - 0.02, 0.92)
     for sx in M.sides():
         for k in range(7):  # ribs, tapered at the foot
             y = lerp(y0 + 0.1, yR - 0.18, k / 6)
-            beam(M, (h + 0.018, y, zb + 0.04), (h + 0.018, y, zt - 0.04), 0.05 if False else 0.045, 0.09, 'paint2', e=0.012)
+            beam(M, (h + 0.018, y, zb + 0.04), (h + 0.018, y, zt - 0.04), 0.045, 0.09, 'paint2', e=0.012)
         slab(M, h - 0.07, h + 0.05, y0 - 0.02, yR - 0.06, zt - 0.05, zt + 0.06, 'paint2', 'cargo', r=0.03, seg=3)
         slab(M, h - 0.05, h + 0.045, y0 - 0.02, yR - 0.06, zb - 0.06, zb + 0.05, 'paint2', 'cargo', r=0.02)
         # the company panel between the ribs, on its own plate
@@ -152,15 +153,16 @@ def dump_body(M, S, total, yc, yR, lo):
         for y in (y0 + 0.3, yR - 0.4):
             lite(M, (h + 0.045, y, zb - 0.005), RX(1), 0.1, 0.045, 'lamp_amber' if y < yR - 1 else 'lamp_tail')
         slab(M, 0.32, 0.4, y0 + 0.1, yR - 0.15, zb - 0.16, zb - 0.02, 'trim', 'cargo')  # long sills
-        beam(M, (h - 0.12, y0 - 0.95, zt + 0.17), (h - 0.12, y0 + 0.02, zt + 0.17), 0.05, 0.08, 'paint2')
-        lite(M, (0.75, y0 - 0.985, zt + 0.16), RF, 0.16, 0.05, 'lamp_amber')
+        beam(M, (h - 0.12, y0 - 0.95, zt + 0.37), (h - 0.12, y0 + 0.02, zt + 0.37), 0.05, 0.08, 'paint2')
+        lite(M, (0.75, y0 - 0.985, zt + 0.36), RF, 0.16, 0.05, 'lamp_amber')
     for sx in (1, -1):
         decal(M, (sx * (h + 0.0535), (y0 + yR) / 2, zb + 0.72), RX(sx), 2.4, 0.4, 'cargo', UV_AGG, m='decal3')
     for zz in (0.35, 0.72, 1.05):  # tailgate stiffeners
         beam(M, (-h + 0.1, yR - 0.02, zb + zz), (h - 0.1, yR - 0.02, zb + zz), 0.035, 0.08, 'paint2', e=0.01)
     panel(M, (0, yR - 0.0255, zb + 0.18), RB, W - 0.5, 0.18, 'decal3', 'cargo', uv=UV_CHEVRON)
-    slab(M, -h + 0.05, h - 0.05, y0 - 1.0, y0 + 0.02, zt + 0.1, zt + 0.14, 'paint2', 'cargo', r=0.015)  # cab shield
-    slab(M, -h + 0.05, h - 0.05, y0 - 1.0, y0 - 0.95, zt + 0.06, zt + 0.16, 'paint2', 'cargo', r=0.015)
+    slab(M, -h + 0.05, h - 0.05, y0 - 1.0, y0 + 0.02, zt + 0.3, zt + 0.34, 'paint2', 'cargo', r=0.015)  # cab shield
+    slab(M, -h + 0.05, h - 0.05, y0 - 0.02, y0 + 0.03, zt + 0.05, zt + 0.34, 'paint2', 'cargo', r=0.015)
+    slab(M, -h + 0.05, h - 0.05, y0 - 1.0, y0 - 0.95, zt + 0.26, zt + 0.36, 'paint2', 'cargo', r=0.015)
     cyl(M, (0, y0 + 0.5, 0.85), (0, y0 + 0.16, zb - 0.02), 0.11, 16, 'trim', 'cargo')  # the ram
     cyl(M, (0, y0 + 0.3, 1.0), (0, y0 + 0.12, zb), 0.085, 16, 'chrome', 'cargo')
     cyl(M, (-0.6, yR - 0.3, zb - 0.12), (0.6, yR - 0.3, zb - 0.12), 0.05, 12, 'trim', 'cargo')
@@ -396,7 +398,7 @@ def rollback_body(M, S, total, yc, yR, lo):
     slab(M, -0.9, 0.9, yR + 0.17, yR + 0.29, 0.38, 0.5, 'implement', 'cargo', r=0.02)
     for sx in M.sides():
         slab(M, 0.78, 0.9, yR + 0.28, yR + 0.34, 0.36, 0.52, 'trim', 'cargo')
-    return tail3(M, yR + 0.075 if False else yR, 0.8)
+    return tail3(M, yR, 0.8)
 
 
 def kei_body(M, S, total, yc, yR, lo):
@@ -478,7 +480,6 @@ def cutaway(M, S, yc, yR, lo, W, zt, n, color, band, dark=False):
             lite(M, (0.5, y0 + 0.2, zc + 0.36), RF, 0.1, 0.045, 'lamp_amber')
             for y in (yb + 0.15, yR - 0.22):
                 lite(M, (W / 2, y, zt - 0.26), RX(1), 0.09, 0.045, 'lamp_amber' if y < yR - 1 else 'lamp_tail')
-            cab_mirrors(M, C, yb - 1.0, 1.55, h=0.3, part='cargo') if False else None
         for x in (-0.2, 0, 0.2):
             lite(M, (x, yR, zt - 0.24), RB, 0.09, 0.04, 'lamp_tail')
         slab(M, -W / 2 + 0.03, W / 2 - 0.03, yR - 0.02, yR + 0.13, 0.5, 0.7, 'trim', 'cargo', r=0.035, seg=3)

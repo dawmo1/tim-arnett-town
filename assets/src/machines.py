@@ -101,7 +101,7 @@ def build_bus(key):
             P = []
             for (v, d) in ((0.0, -0.1), (0.0, -0.02), (0.02, 0.0), (0.14, 0.01), (0.26, 0.0), (0.29, -0.02), (0.29, -0.12)):
                 P.append([C2.P(u, v) + surf_n(C2.P, u, 0.15) * d for u in uu])
-            skin(M, P, 'trim', pn, rcut=(1, 5), out=(0, -sgn, 0) if False else (lambda p: Vector((p.x * 0.3, p.y, 0))))
+            skin(M, P, 'trim', pn, rcut=(1, 5), out=(lambda p: Vector((p.x * 0.3, p.y, 0))))
         plate_y = y0 - 0.095
         chamfer(M, (0, plate_y - 0.002, 0.47), (0.33, 0.175, 0.012), RF, 'trim', 'bumpF', 0.004)
         panel(M, (0, plate_y - 0.0115, 0.47), RF, 0.305, 0.152, 'plate', 'bumpF', uv=(0.0, 0.0, 0.5, 0.25))
@@ -341,7 +341,7 @@ def build_boat(key):
             # gunwale to coaming to sole
             C_ = lambda y: [edge(y), (sx * (inn(y) + 0.03), y, dk(y) + 0.012), (sx * inn(y), y, dk(y) - 0.02), (sx * (inn(y) - 0.02), y, 0.62), (sx * (inn(y) - 0.02), y, 0.42), (0, y, 0.42)]
             mm = ['paint2', 'chrome', 'interior', 'paint2', 'trim']
-            skin(M, [C_(y) for y in Y], lambda i, j: mm[j], 'details' if False else 'body', cut=(2, 3, 4), out=lambda p: Vector((-p.x, 0, 1.0)))
+            skin(M, [C_(y) for y in Y], lambda i, j: mm[j], 'body', cut=(2, 3, 4), out=lambda p: Vector((-p.x, 0, 1.0)))
             for y, d in ((cy0, 1), (cy1, -1)):
                 M.nface([(p, (0, d, 0)) for p in [C_(y)[1], C_(y)[3], C_(y)[4], C_(y)[5], (0, y, dk(y) + (0.05 if d > 0 else 0))]], 'paint2', 'body')
         # consoles either side of a walk-through, a wrap windscreen on them
@@ -374,7 +374,7 @@ def build_boat(key):
                 cyl(M, (0.35, 0.58, 0.42), (0.35, 0.58, 0.9), 0.05, 14, 'chrome', 'details')
                 spin(M, (0.35, 0.58, 0.42), (0, 0, 1), [(0, 0.16), (0.02, 0.14), (0.03, 0.05)], 18, ['chrome'] * 2, 'details', up=(0, 1, 0))
                 P = [(-1.9, 0.68, 0.3), (-1.1, 0.68, 0.36), (-0.62, 0.68, 0.36)]
-                pod(M, [(-1.9, 0.7, 0.13, 0.09, 0.27, 0.3), (-1.4, 0.7, 0.2, 0.09, 0.27, 0.3), (-0.72, 0.7, 0.22, 0.09, 0.27, 0.3)], lambda t, a: 'interior' if 20 < a < 160 else 'paint2', 'details', n=20, steps=2, cap=(0.2, 0.2), cx=0.5 if False else 0.42)
+                pod(M, [(-1.9, 0.7, 0.13, 0.09, 0.27, 0.3), (-1.4, 0.7, 0.2, 0.09, 0.27, 0.3), (-0.72, 0.7, 0.22, 0.09, 0.27, 0.3)], lambda t, a: 'interior' if 20 < a < 160 else 'paint2', 'details', n=20, steps=2, cap=(0.2, 0.2), cx=0.42)
                 rail(M, [(0.1, -2.86, dk(-2.86) + 0.02), (0.13, -2.72, 1.38), (0.52, -2.3, 1.38), (0.86, -1.55, 1.32), (0.98, -1.1, 1.26), (1.0, -0.95, dk(-0.95) + 0.01)], part='details', r=0.013)
                 for y, x in ((-2.3, 0.5), (-1.6, 0.83)):
                     cyl(M, (x, y, dk(y)), (x + 0.01, y, 1.37 if y < -2 else 1.325), 0.01, 7, 'chrome', 'details', caps=False)
