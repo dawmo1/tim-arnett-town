@@ -22,6 +22,7 @@ import { onRegion } from './regions/index.js';
 import { meshBoxesJob } from './modelcollide.js';
 import { shopHalls, cutShopDoors } from './walkin.js';
 import { floorsJob, addFloors, removeFloors } from './modelfloors.js';
+import { STORY } from './story/mode.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 let scene, ctx;
@@ -211,6 +212,8 @@ MODELS.push(
 );
 const LOAD = 700, DROP = 900;
 for (const L of MODELS) for (const [x, z, hw, hd] of L.clear) lots.extra.push({ x, z, fx: 0, fz: 1, hw, hd });
+// Online the airport has buildings of its own (src/airport): the old models stay story mode's; their ground is kept clear in both
+if (!STORY) { for (let i = MODELS.length - 1; i >= 0; i--) if (/^mli(tower|_int)?$/.test(MODELS[i].file)) MODELS.splice(i, 1); for (const [x, z, hw, hd] of [[5687, 7552, 34, 13], [6339, 7833, 19, 9], [6649, 8018, 17, 11], [6500, 8560, 8, 4]]) lots.extra.push({ x, z, fx: 0, fz: 1, hw, hd }); }
 let LM = null; // the four shared landmark materials, swapped in by name
 // Weathering on the landmarks' painted walls (graphics pass, 2026-12-19): flat vertex colours get faint rain streaks
 // down the walls and broad blotches (shared macro noise in world space); the glass reflects a bit more of the sky.

@@ -5435,7 +5435,8 @@ const actCtx = { scene, me: () => me, room: () => interior.room,
   seat: actSeat };
 if (!STORY) { act.initActivities(actCtx); careers.initCareers(actCtx); }
 if (!STORY) airport.initAirport({ ...actCtx, camera, now: () => net.now(), night: () => weather.night, murk: () => Math.max(weather.rain || 0, weather.fog || 0) * 0.7, height: () => renderer.domElement.height,
-  knock: (x, y, z) => knockMe({ x, y, z }), hurt: (n, by) => damageMe(n, by), boomSound: (x, z, size) => fx.soundBoom(distCam(x, z), x, z, size), vehicles, stars: () => wanted.stars });
+  knock: (x, y, z) => knockMe({ x, y, z }), hurt: (n, by) => damageMe(n, by), boomSound: (x, z, size) => fx.soundBoom(distCam(x, z), x, z, size), vehicles, stars: () => wanted.stars,
+  clockAt: (d) => { const h = todAt(net.now() + adm.clockOff + d * 1000) * 24, m = Math.floor((h % 1) * 60), H = Math.floor(h); return `${H % 12 || 12}:${String(m).padStart(2, '0')}${H < 12 ? 'a' : 'p'}`; } });
 police.initPolice(scene, {
   dist: distCam,
   claimPatrol,
@@ -5591,7 +5592,7 @@ function seatPeople(dt) {
 function updateWorldLife(dt, nowMs, t) {
   weather.indoors = !!interior.room;
   edgeHaze(dt);
-  weather.room = !!interior.room?.under || interior.room?.store?.name === 'Davenport Bank'; // (daynight.js: indoor fill light in every room under the street)
+  weather.room = !!interior.room?.under || interior.room?.store?.name === 'Davenport Bank' || !!interior.room?.indoor; // (daynight.js: indoor fill light in every room under the street)
   const thunder = updateDayNight(dt, !playing && creator.active ? creatorClk : adm.clockFrozen ?? nowMs + adm.clockOff, camera.position); // admin time cheats (local only); the creator's lineup has its own afternoon light
   if (thunder) setTimeout(() => fx.soundThunder(0.6 + Math.random() * 0.4), thunder * 1000);
   const n = weather.night;

@@ -192,7 +192,7 @@ const crowds = new Map(); // hall room -> [walker]
 const CROWD_LINES = {
   fan: ['LET\'S GO STORM!', 'Ref, you\'re blind!', 'Down in front!', 'Is that the Zamboni?', 'Twelve bucks for a beer...', 'DEE-FENSE!', 'I can see myself on the big screen!'],
   shopper: ['Is this on sale?', 'Meet you at the food court', 'I just need one thing', 'This mall used to be packed', 'Where did the arcade go?', 'Do they still have the fountain?'],
-  traveller: ['My flight is delayed. Again.', 'Is this gate 7?', 'Allegiant to Vegas, baby!', 'Did you pack the chargers?', 'I just need a coffee', 'Boarding group C... of course'],
+  traveller: ['My flight is delayed. Again.', 'Is this gate 7?', 'Allegedly Air. Allegedly on time.', 'Did you pack the chargers?', 'I just need a coffee', 'Boarding group C... of course'],
   diner: ['The pork loin is to die for', 'I love this show', 'Our waiter sings!', 'Best seats in the house', 'Save room for dessert'],
   student: ['Did you do the reading?', 'Go Vikings!', 'Class in the dome room', 'I have a midterm tomorrow', 'Who wants coffee?'],
   office: ['Meeting in five', 'Nothing runs like a Deere', 'Did you see the new combine?', 'Badge in, please', 'Lunch?'],

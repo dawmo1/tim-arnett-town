@@ -5,13 +5,14 @@ import * as field from './field.js';
 import * as traffic from './traffic.js';
 import * as service from './service.js';
 import * as ground from './ground.js';
+import * as terminal from './terminal.js';
 import { warmPlaneMats, setPlaneQuality } from './planes3d.js';
 
 let C = null;
-export function initAirport(ctx) { C = ctx; field.initField(ctx.scene); traffic.initTraffic(ctx); service.initService(ctx); ground.initGround(ctx); }
-export const warmMats = () => [...field.warmMats(), ...warmPlaneMats(), ...ground.warmMats()];
+export function initAirport(ctx) { C = ctx; field.initField(ctx.scene); traffic.initTraffic(ctx); service.initService(ctx); ground.initGround(ctx); terminal.initTerminal(ctx); }
+export const warmMats = () => [...field.warmMats(), ...warmPlaneMats(), ...ground.warmMats(), ...terminal.warmMats()];
 export const warmObjects = () => [field.warmLights(), service.warmMesh()];
-export const setQuality = (q) => { setPlaneQuality(q); ground.setQuality(q); };
+export const setQuality = (q) => { setPlaneQuality(q); ground.setQuality(q); terminal.setLow(q === 'low'); };
 export const blast = (x, y, z, size) => { if (C) traffic.blast(x, y, z, size); };
 
 export function updateAirport(dt) {
@@ -19,5 +20,5 @@ export function updateAirport(dt) {
   const c = C.camera, p = c.position, t = C.now() / 1000, night = C.night();
   field.updateField(p.x, p.y, p.z, t, Math.max(night, C.murk()), C.height(), c.fov, c.far);
   if (!field.fieldReady()) return;
-  traffic.updateTraffic(dt, t, c, night); service.updateService(dt, t, c); ground.updateGround(dt, t, c, night);
+  traffic.updateTraffic(dt, t, c, night); service.updateService(dt, t, c); ground.updateGround(dt, t, c, night); terminal.updateTerminal(dt, t, c, night);
 }
