@@ -557,7 +557,8 @@ function trimWindows(L, focus) {
     const g = windowTrim(lod0); L.trim = null; if (!g) return;
     const m = L.trim = new THREE.Mesh(g, LM.in_body); m.name = 'trim'; m.userData.trim = true; m.receiveShadow = true; lod0.add(m);
   }
-  if (L.trim) L.trim.visible = near;
+  L.inn ??= MODELS.filter((o) => o.file === L.file + '_int').flatMap((o) => o.halls || []); // (inside its halls the frames would show through the walls)
+  if (L.trim) L.trim.visible = near && !L.inn.some((r) => !r.rot && Math.abs(focus.x - r.x) < r.w / 2 && Math.abs(focus.z - r.z) < r.d / 2);
 }
 const dropTrim = (L) => { L.trim?.geometry.dispose(); L.trim = undefined; };
 function updateModels(dt, focus) {

@@ -45,6 +45,15 @@ const early = new Map(); // key -> tile JSON promise fetched by the lot planning
 export const tileKey = (tx, tz) => `${tx}_${tz}`;
 export const inRange = (tx, tz) => D.index && tx >= D.index.tx0 && tx <= D.index.tx1 && tz >= D.index.tz0 && tz <= D.index.tz1;
 const rawTile = (key) => { const j = early.get(key); if (j) { early.delete(key); return j; } return getJSON(`tiles/${key}.json`); };
+// Landmark halls whose floor sits below the real ground: the ground under each is cut down to just under the floor (or it
+// comes up through it): [x0, z0, x1, z1, floor]. The Figge, the RiverCenter (two halls), Ambrose Hall (three)
+const DUG = [[70, 322, 148, 358, 3.4], [401, 142.5, 430, 168, 5.1], [430, 145, 500, 199, 5.1], [-300.3, -1711.3, -278.5, -1688, 45.7], [-328.6, -1688, -266.5, -1683.5, 45.7]];
+export const inDug = (x, z) => DUG.some(([x0, z0, x1, z1]) => x > x0 - 0.5 && x < x1 + 0.5 && z > z0 - 0.5 && z < z1 + 0.5); // (no grass in there)
+function dig(h, ox, oz) {
+  for (const [x0, z0, x1, z1, y] of DUG) { if (x1 + 8 < ox || x0 - 8 > ox + TILE || z1 + 8 < oz || z0 - 8 > oz + TILE) continue; const top = Math.round((y - 0.1) * 100);
+    for (let j = 0; j < 26; j++) for (let i = 0; i < 26; i++) { const x = ox + i * 8, z = oz + j * 8; if (x > x0 - 8 && x < x1 + 8 && z > z0 - 8 && z < z1 + 8 && h[j * 26 + i] > top) h[j * 26 + i] = top; } }
+  return h;
+}
 function decodeHeights(j) {
   if (typeof j.h === 'number') return new Int16Array(676).fill(j.h);
   if (!j.hd) return b64(j.h, Int16Array);
@@ -64,7 +73,7 @@ export function fetchTile(tx, tz) {
   if (pending.has(key)) return pending.get(key);
   const ox = tx * TILE, oz = tz * TILE;
   const p = Promise.all([rawTile(key), lotsReady(ox + TILE / 2, oz + TILE / 2), loadRegionsNear(ox + TILE / 2, oz + TILE / 2), houseDataNear(ox + TILE / 2, oz + TILE / 2)]).then(([j]) => {
-    const t = { key, tx, tz, ox, oz, h: decodeHeights(j), c: lawns(decodeClasses(j), ox, oz), b: regionNames(clearLots(j.b, ox, oz), ox, oz), t: clearTrees(j.t, ox, oz), k: j.k, e: j.e.filter((id) => G.edges[id]), p: j.p || {}, l: j.l || {}, a: j.a || {}, used: performance.now() };
+    const t = { key, tx, tz, ox, oz, h: dig(decodeHeights(j), ox, oz), c: lawns(decodeClasses(j), ox, oz), b: regionNames(clearLots(j.b, ox, oz), ox, oz), t: clearTrees(j.t, ox, oz), k: j.k, e: j.e.filter((id) => G.edges[id]), p: j.p || {}, l: j.l || {}, a: j.a || {}, used: performance.now() };
     if (regionsLoaded.length) repaint(t, TILE, (x, z) => { const q = nearestEdge(x, z, 14, (e) => !(e.flags & 1)); return q ? q.d - (q.e.width || 6) / 2 : 99; });
     tiles.set(key, t); pending.delete(key);
     return t;

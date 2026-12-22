@@ -37,6 +37,7 @@ const ROWS = [
 ];
 // ---------- the landmark models: whatever they draw across the doorway goes ----------
 export function cutEntries(L, root) {
+  if (L.file === 'figge_int') cutBox(root, { x: 109, z: 322, h: PI, hw: 8, v0: -0.25, v1: -0.004, y0: L.y + 4.4, y1: L.y + 6 }); // (its lobby's name showed backwards through the glass over the door)
   const file = L.file?.replace(/_int$/, ''); let n = 0;
   for (const [f, x, z, h, w, top, o] of ROWS) if (f === file && (o.on?.() ?? true)) {
     cutBox(root, { x, z, h, hw: w / 2, v0: o.v0 ?? -0.9, v1: o.v1 ?? Math.max(o.f || 0, 0) + 0.35, y0: L.y + (o.up ?? 0.02) + 0.03, y1: L.y + (o.up ?? 0.02) + top });

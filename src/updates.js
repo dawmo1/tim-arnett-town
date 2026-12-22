@@ -7,6 +7,8 @@ export const UPDATES = [
   { v: '1.1.00', date: '2026-12-22', title: 'Smoother driving, fuller towns', items: [
     'Cars are faster and turn much harder, even past 30 mph. Bikes turn far tighter too, and riders hold the handlebars and lean into corners.',
     'A new vehicle display. Planes and helicopters get their own, with height, heading and help lining up a landing. Bikes have none.',
+    'Everything you do now has its own animation: picking things up, drawing a gun, throwing, drilling, bagging cash, using an ATM, putting on armor and more.',
+    'The TBK sports complex, casinos, arcades, barbers, museums and stores have real doors that open as you walk up.',
     'Landing a plane is much easier, planes fly overhead now and then, and Davenport Municipal is a real airport you can fly to.',
     'Get into every kind of vehicle the way it really works, from sports cars to helicopters. A dragged-out driver is really pulled from the seat.',
     'Movement feels better: running, falling, punching, jumping with momentum and getting back up. Jumping over and over now tires you out.',
@@ -20,7 +22,7 @@ export const UPDATES = [
     'Hold N in a car for the radio wheel. Every station keeps playing where it left off.',
     'Hold Space to hotwire a parked car. You only have to do it once.',
     'Meme coins only disappear once nobody has held any for 2 days.',
-    'Fixed: ground missing in fast vehicles and planes, flashing road lines, welcome signs in the road, porches you could walk through, floating railings, hydrant water, plane lights that did not tilt, and Esc in a shop opening the map.',
+    'Fixed: ground missing in fast vehicles and planes, flashing road lines, welcome signs in the road, porches you could walk through, floating railings, hydrant water, plane lights that did not tilt, blocked airport doors, and Esc in a shop opening the map.',
   ] },
   { v: '1.0.00', date: '2026-12-22', title: 'Version 1.0: the whole Quad Cities, rebuilt', showcase: [
     { art: 'assets/showcase/v1-river.webp', title: 'A whole new Quad Cities', text: 'Every street, building, tree and person has been rebuilt, with a moving Mississippi, new skies and windows that light up at night.' },
