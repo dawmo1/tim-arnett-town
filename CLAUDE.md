@@ -520,6 +520,8 @@ chip gains). Nothing changes how the game looks or plays.
 
 ### Older open items (also on the board)
 
+- **For later (Dain, 2026-12-22):** some areas have lines coming up out of the roads and textures clashing with each other (overlapping ground layers); city welcome signs stand in the middle of roads. Ask him for a spot if they're hard to find.
+
 - Fountain, playground and billboard place kinds; Welcome to Iowa / Illinois bridge signs.
 - Tractor and semi-trailer vehicle types; Lock & Dam 15 lock animation; exact Channel Cat landings.
 - **0.10.00 activities update (Dain, 2026-12-09; no date yet, after Friday's 0.9.00):** golf, bowling, fishing, the drive-in, tractor pulls, trap shooting at Bi-State Sportsman's in Colona.

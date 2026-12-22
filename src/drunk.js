@@ -33,11 +33,6 @@ export function drink(add) {
   const hit = LEVELS.filter(([v]) => was < v && drunk.lvl >= v).pop();
   if (hit) ui.addFeed(hit[1]);
 }
-// beer and whiskey for the corner-store / gas-station / liquor-store counter
-export const drinkItems = () => [
-  { label: 'Beer', sub: 'A cheap buzz', price: 6, buy: () => drink(0.2) },
-  { label: 'Whiskey', sub: 'Hits hard', price: 20, buy: () => drink(0.45) },
-];
 
 export function resetDrunk() { drunk.lvl = 0; drunk.lurch = 0; drunk.steer = 0; drunk.out = 0; drunkPass.enabled = false; }
 

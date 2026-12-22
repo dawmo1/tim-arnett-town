@@ -8,8 +8,8 @@ import { count, held, byId, initScratch } from './scratch.js';
 let C = null;
 export function initScratchMenu(c) { C = c; initScratch(c); }
 const play = (opts) => start('scratch', opts).then(() => C?.save?.()).catch(() => C?.flash?.('That could not be opened. Try again.'));
-// the counter's row (stores with sub 'fuel' only; not in story mode: Flynn is 17)
-export const lottoItems = (store) => (STORY || store?.sub !== 'fuel' ? [] : [{ label: 'Scratch-off tickets', sub: count() ? `$5 to $500 · you're holding ${count()}` : '$5 to $500 · win up to $1,000,000', tag: '›', act: () => { C?.closeShop?.(); play({ counter: store.name, sub: `Quad Cities Lottery · ${store.name}` }); } }]);
+// the counter's row (every gas station, corner and liquor store, first in the list; not in story mode: Flynn is 17)
+export const lottoItems = (store) => (STORY ? [] : [{ label: 'Scratch-off tickets', sub: count() ? `$5 to $500 · you're holding ${count()}` : '$5 to $500 · win up to $1,000,000', tag: '›', act: () => { C?.closeShop?.(); play({ counter: store.name, sub: `Quad Cities Lottery · ${store.name}` }); } }]);
 
 if (!STORY) addSection({
   id: 'scratch', label: 'Scratch-offs', order: 17, show: () => !!C?.ready?.() && count() > 0,

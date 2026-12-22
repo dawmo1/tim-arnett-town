@@ -26,35 +26,32 @@ export function counterSale() {
   const R = interior.room;
   if (R?.clerk) R.clerkAct = { at: performance.now(), seq: [['take', 0.55], ['give', 0.55]] };
 }
-// corner stores and gas stations sell basic rounds at the counter while you aren't robbing them
-const BASIC_AMMO = ['Pistol', 'SMG', 'Shotgun', 'Heavy Pistol', 'Revolver', 'Micro SMG', 'Sawed-Off'];
+// a corner store's or gas station's counter, while you aren't robbing it (what it sells: snacks.js)
 export function canBuyAtCounter() {
   const R = interior.room;
   return !!R && R.kind === 'rob' && !!R.clerk && !R.clerk.dead && interior.nearCounter(me.x, me.z) && !C.aiming && !(R.store.progress > 0) && !R.store.alarmed;
 }
 // Everyone owns every weapon, so the shop sells ammo packs and discounted full loadouts (Arnett Arms only, with armor).
-export function gunShopItems(basic = false) {
+export function gunShopItems() {
   // 0.9.00: weapons are bought (each comes with a full mag and a box of ammo), then ammo for the ones you own.
-  // A corner store sells only the everyday ammo (BASIC_AMMO) for guns you have.
   const items = [], guns = [];
   WEAPONS.forEach((w, i) => {
     const own = me.owned.has(i);
     if (!own) {
-      if (basic || !w.price) return;
+      if (!w.price) return;
       guns.push({ pic: w.model, picName: w.name, label: w.name, sub: w.melee ? 'Melee weapon' : `Comes with ${w.grenade ? w.ammoPack + ' ' + w.name.toLowerCase() + 's' : 'a full mag and ' + w.ammoPack + ' ' + (w.flame ? 'fuel' : 'rounds')}`, price: w.price, weapon: true,
         ok: () => !me.owned.has(i), buy: () => { me.owned.add(i); if (!w.melee) { const a = ammoOf(i); a.mag = w.grenade ? 1 : w.mag; a.res += w.grenade ? w.ammoPack - 1 : w.ammoPack; } selectWeapon(i); markDirty(); } });
       return;
     }
-    if (w.melee || w.inf || (basic && !BASIC_AMMO.includes(w.name))) return;
+    if (w.melee || w.inf) return;
     const a = ammoOf(i), unit = w.grenade ? (w.sticky ? 'bombs' : w.name.toLowerCase() + 's') : w.flame ? 'fuel' : w.launcher ? 'grenades' : 'rounds', have = UNLIMITED_AMMO ? 'unlimited' : w.grenade ? a.mag + a.res : a.res;
     items.push({ pic: w.model, picName: w.name, label: w.grenade ? `${w.name}s` : `${w.name} ${w.flame ? 'fuel' : 'ammo'}`, sub: `+${w.ammoPack} ${unit} · you have ${have}`, price: w.ammoPrice, buy: () => { a.res += w.ammoPack; refreshWeaponHud(); markDirty(); } });
-    if (basic) return;
     const price = Math.round((w.ammoPrice * 2.5) / 10) * 10;
     items.push({ pic: w.model, picName: w.name, label: `${w.grenade ? w.name : w.name + " " + (w.flame ? "fuel" : "ammo")} crate`, sub: `+${w.ammoPack * 3} ${unit} (save $${(w.ammoPrice * 3 - price).toLocaleString('en-US')})`, price, buy: () => { a.res += w.ammoPack * 3; refreshWeaponHud(); markDirty(); } });
   });
-  if (!basic) items.push({ label: 'Body armor', sub: 'Full armor', price: 250, ok: () => me.armor < 100, buy: () => { me.armor = 100; markDirty(); } });
-  if (!basic && !STORY) items.push({ label: 'Parachute', sub: me.hasChute ? 'You have one packed' : 'For BASE jumps and bailing out: one jump', price: 500, ok: () => !me.hasChute, buy: () => { me.hasChute = true; act.chuteBought(true); } }); // (kept in this browser until it's pulled: src/activities)
-  const ws = !basic && gunStore && gunModGuns().length ? [{ label: 'Customize your guns', sub: 'Suppressors, sights and scopes, grips, mags, lights and lasers, tracers, paint', tag: '›', act: () => workshopMenu(gunStore) }] : []; // (at a gun store's counter; the site has its own workshop)
+  items.push({ label: 'Body armor', sub: 'Full armor', price: 250, ok: () => me.armor < 100, buy: () => { me.armor = 100; markDirty(); } });
+  if (!STORY) items.push({ label: 'Parachute', sub: me.hasChute ? 'You have one packed' : 'For BASE jumps and bailing out: one jump', price: 500, ok: () => !me.hasChute, buy: () => { me.hasChute = true; act.chuteBought(true); } }); // (kept in this browser until it's pulled: src/activities)
+  const ws = gunStore && gunModGuns().length ? [{ label: 'Customize your guns', sub: 'Suppressors, sights and scopes, grips, mags, lights and lasers, tracers, paint', tag: '›', act: () => workshopMenu(gunStore) }] : []; // (at a gun store's counter; the site has its own workshop)
   return [...ws, ...guns, ...items]; // (the guns first, then ammo for the ones you have)
 }
 // ---------- gun store mods (src/gunmods.js): the workshop at the counter and on the Arnett Arms site ----------

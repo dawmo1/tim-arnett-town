@@ -81,7 +81,7 @@ import { initAtms, atmNear } from './atm.js';
 import * as market from './market.js';
 import { updateRadio, nextStation, currentStation, radio as radioState } from './radio.js';
 import { openRadioWheel, closeRadioWheel, radioWheelOpen, radioWheelMove, radioWheelStep, radioWheelStick } from './radiowheel.js'; // hold N: pick a station
-import { drunk, drunkPass, drinkItems, resetDrunk, updateDrunk, wobble, drunkSteer, blackedOut } from './drunk.js';
+import { drunk, drunkPass, resetDrunk, updateDrunk, wobble, drunkSteer, blackedOut } from './drunk.js';
 import * as garage from './garage.js';
 import { initFurnThumbs } from './furnthumbs.js';
 import { initWeaponThumbs, weaponThumb, setWeaponModels, warmWeaponPics } from './weaponthumbs.js';
@@ -152,6 +152,7 @@ import * as ray from './raygun.js';
 import * as passive from './passive.js'; // passive mode (Phase 4): no player damage either way
 import * as scratch from './scratch.js'; // (the tickets you hold are part of the save)
 import { initScratchMenu, lottoItems } from './scratchmenu.js'; // scratch-off tickets: the gas stations' counters and the I menu
+import { initSnacks, snackItems, leaveCounter } from './snacks.js'; // gas stations and corner stores: snacks and drinks
 import * as imenu from './imenu.js'; // the interaction menu (I): inventory, wardrobe, vehicle, passive, crew, GPS, players
 import * as blocks from './blocks.js'; // players you blocked: their chat, texts and Instasnap posts hidden
 import { initStockAlerts } from './stockalerts.js';
@@ -402,7 +403,7 @@ addEventListener('keydown', (e) => {
   if (wheelOpen && wheel.key(e, wheelKey)) { e.preventDefault(); return; } // wheel up: arrows step round it, Q / E switch guns in a slice, F favourite, Enter picks, Esc closes
   if (imenu.isOpen() && imenu.key(e)) return; // the interaction menu: arrows, Enter, Backspace, Esc / I (WASD still move)
   if (phone.key(e)) { e.preventDefault(); mouseDown = false; aiming = false; me.lockOn = null; return; } // phone up: arrows / Enter / Backspace / Esc belong to it; drop held fire/aim
-  if (e.key === 'Escape' && !locked) { openPause(); return; }
+  if (e.key === 'Escape' && !locked) { if (!e.repeat && !escClosed()) openPause(); return; }
   if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault();
   if (e.repeat) return;
   keys.add(e.code);
@@ -453,7 +454,7 @@ document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas; lockAt = performance.now();
   if (!locked) { mouseDown = false; if (playing && (wheelKey || radioWheelOpen())) dropWheels(); }
   if (locked) { closePause(); imenu.close(false); } // (a click back into the game closes the interaction menu)
-  else if (playing && !typing && !consoleOpen() && !wheelOpen && !shopOpen && !imenu.isOpen() && !phone.unlocked() && !minigames.isOpen() && !(STORY && story.ownsEsc())) openPause(); // Esc with the phone up only backs the phone
+  else if (playing && !escClosed() && !typing && !consoleOpen() && !wheelOpen && !shopOpen && !imenu.isOpen() && !phone.unlocked() && !minigames.isOpen() && !(STORY && story.ownsEsc())) openPause(); // Esc with the phone up only backs the phone
 });
 addEventListener('mousemove', (e) => {
   if (!locked || (performance.now() - lockAt < 250 && Math.abs(e.movementX) + Math.abs(e.movementY) > 150)) return;
@@ -718,7 +719,21 @@ const CASINO_SPOTS = [{ name: 'The Arnett Belle casino', x: 520, z: 486 }, { nam
 function poiBlips() { return []; }
 function drawPauseMap() { ui.drawBigMap(me, mapBlips(), waypoint, gpsRoute); }
 
-function lockMouse() { try { const p = canvas.requestPointerLock?.(); p?.catch?.(() => {}); } catch { /* not allowed here */ } }
+// Esc and the mouse (Dain, 2026-12-22: "it gets you out but also throws you on the map"): closing a shop, a minigame or
+// the phone with Esc grabbed the mouse again on the same key press, the browser let go of it again on that very press,
+// and losing the mouse opens the pause menu. The press that closes something never opens the pause menu now, and the
+// mouse is grabbed once the key is up.
+let escDown = false, escMenuAt = -1e9;
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.repeat) return;
+  escDown = true;
+  if (playing && (shopOpen || paused || typing || minigames.isOpen() || phone.isOpen() || imenu.isOpen())) escMenuAt = performance.now();
+}, true);
+addEventListener('blur', () => { escDown = false; });
+addEventListener('keyup', (e) => { if (e.key === 'Escape') { escDown = false; if (lockOnUp) { lockOnUp = false; if (playing && !paused && !shopOpen) lockMouse(); } } }, true);
+const escClosed = () => performance.now() - escMenuAt < 900; // (this Esc closed a menu)
+let lockOnUp = false;
+function lockMouse() { if (escDown) { lockOnUp = true; return; } try { const p = canvas.requestPointerLock?.(); p?.catch?.(() => {}); } catch { /* not allowed here */ } }
 let lastWeapon = 0; // the weapon before this one: a quick tap of the wheel key swaps back to it (WHL-02)
 // what's underfoot, for the sound of a step
 function stepKind(w) {
@@ -4215,7 +4230,7 @@ function updateRobbery(dt) {
   me.robAim = pointing;
   if (eRob && !aiming) me.robFace = Math.atan2(c.x - me.x, c.z - me.z); // (your body turns to them, the camera stays free)
   R.held = pointing || (started && !(st.cooldown > 0));
-  if (!R.held && (interior.nearExit(me.x, me.z) || canBuyAtCounter())) return; // let "E: Leave" / "E: Buy ammo" show
+  if (!R.held && (interior.nearExit(me.x, me.z) || canBuyAtCounter())) return; // let "E: Leave" / "E: Buy" show
   if (st.cooldown > 0) { const s = Math.ceil(st.cooldown); robberyPrompt = `The ${till} is empty. Come back in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; return; }
   if (!R.held) return;
   if (!started) { say(me, ROB_SHOUTS[Math.floor(Math.random() * ROB_SHOUTS.length)]); say(c, CLERK_PLEAS[Math.floor(Math.random() * CLERK_PLEAS.length)]); }
@@ -4325,7 +4340,7 @@ function useStore() {
     if (seat) { me.sitAt = seat; anim.play(seat.pose === 'coffee' ? 'stool' : 'sit', 6, { loop: true }); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.clerk?.dead) { ui.flashPrompt('Nobody is serving'); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'guns') { const name = interior.room.store.name; setGunStore(name); openShop(name, gunShopItems(), gunShopItems); return true; }
-    if (canBuyAtCounter()) { const basic = () => [...story.counterItems(), ...lottoItems(interior.room.store), ...gunShopItems(true), ...drinkItems()]; openShop(interior.room.store.name, basic(), basic); return true; }
+    if (canBuyAtCounter()) { const basic = () => [...story.counterItems(), ...lottoItems(interior.room.store), ...snackItems(interior.room.store)]; openShop(interior.room.store.name, basic(), basic, { onClose: leaveCounter }); return true; }
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'clothes') { openClothes(interior.room.store.name); return true; }
     if (interior.nearCounter(me.x, me.z) && (interior.room.kind === 'barber' || interior.room.kind === 'tattoo')) { const k = interior.room.kind, it = () => salonItems(k, () => normLook(me.look).slice(), setLook); openShop(interior.room.store.name, it(), it); return true; } // (src/activities/salon.js)
     if (interior.nearCounter(me.x, me.z) && interior.room.kind === 'furniture') { fur.storeMenu(interior.room.store.name); return true; } // (furniture.js)
@@ -4344,7 +4359,7 @@ function useStore() {
     if (st.kind === 'guns') { setGunStore(st.name); openShop(st.name, gunShopItems(), gunShopItems); }
     else if (st.kind === 'clothes') openClothes(st.name);
     else if (st.kind === 'bar') openShop(st.name, barMenu(st));
-    else { const basic = () => [...gunShopItems(true), ...drinkItems()]; openShop(st.name, basic(), basic); }
+    else { const basic = () => [...lottoItems(st), ...snackItems(st)]; openShop(st.name, basic(), basic, { onClose: leaveCounter }); }
     return true;
   }
   if (st.kind === 'casino' || st.story || st.under) { enterRoom(st); return true; } // (story mode's Eau Bro too) other shops are buildings you walk into (interiors.js)
@@ -5312,6 +5327,8 @@ crews.initCrews({ // crews, turf and wars (src/crews.js; nothing in story mode).
   feed: (t) => ui.addFeed(t), announce: (t, sub, col) => ui.announce(t, sub, col), text: (f, m) => phone.text(f, m), sound: () => fx.soundCash(), save: () => saveNow(),
   waypoint: (x, z) => { waypoint = { x, z }; gpsRoute = null; routeT = 0; },
 });
+initSnacks({ heal: (n) => { me.hp = Math.min(100, me.hp + n); }, eat: (kind) => eatIt(kind) });
+function eatIt(kind) { if (!me.veh && !me.dead) anim.play('eat', 3.2); void kind; }
 initScratchMenu({ dirty: markDirty, ready: () => profileReady, save: () => saveNow(), feed: (t) => ui.addFeed(t), flash: (t) => ui.flashPrompt(t), closeShop: () => closeShop() }); // scratch-off tickets (src/scratch.js)
 luck.initLuck({ on: () => profileReady && net.online && !STORY, guest: () => account().guest }); // (src/luck.js)
 ladder.initLadder({ ready: () => profileReady && playing && net.online, announce: (t, sub, col) => ui.announce(t, sub, col), sound: () => fx.soundGoal() }); // the goals ladder (src/ladder.js)
