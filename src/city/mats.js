@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { rng } from '../util.js';
 import { nameTexture } from './names.js';
 import { facadeMaterial, loadCitySurfaces } from './surfaces.js';
-import { terrainMaterial, streetMaterial, paintMaterial } from './ground.js';
+import { terrainMaterial, streetMaterial, paintMaterial, deckMaterial } from './ground.js';
 
 export const STYLE_CELL = ['brick', 'stone', 'siding', 'glass', 'stucco', 'metal']; // (a tile's building style numbers)
 
@@ -142,15 +142,6 @@ function weatherPatch(m, kind) {
   m.customProgramCacheKey = () => prevKey + 'wx-' + kind;
   return m;
 }
-// Crop rows (30-inch corn/soy rows, tinted per field by vertex colour); u runs across the rows, 1 unit = 1 row.
-function cropTex() {
-  const c = document.createElement('canvas'); c.width = 32; c.height = 64;
-  const g = c.getContext('2d'); g.fillStyle = '#6e5a46'; g.fillRect(0, 0, 32, 64);
-  g.fillStyle = '#ffffff'; g.fillRect(6, 0, 20, 64);
-  g.fillStyle = 'rgba(0,0,0,.18)'; for (let y = 0; y < 64; y += 4) g.fillRect(8 + ((y * 7) % 5), y, 16, 2);
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  return t;
-}
 // House night life in one material: porch lamps, TV / lamp glow in windows, Christmas lights when it snows,
 // neon. Vertex 'atlas' = (kind, phase): 0 porch, 1 window glow, 2 Christmas bulbs (uv.x counts bulbs), 3 neon.
 export const GLOW = { night: { value: 0 }, time: { value: 0 } };
@@ -226,16 +217,24 @@ export function initMaterials(quality = 'medium') {
   // ground layers, bottom to top, each a clear step of depth offset apart (a few cm of lift alone fights at 150 m+):
   // terrain < crops -2 < sidewalks -6 < lots/driveways/aisles -10 < minor roads -14 < major roads + junctions -20 < paint -30
   M.lot = streetMaterial(po(-1, -10)); M.roadLo = streetMaterial(po(-2, -14));
-  M.lod = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }); // far-LOD buildings (tile.js buildTileLite)
+  M.lod = deckMaterial(); // bridge decks and piers, rail structures
   M.signs = new THREE.MeshStandardMaterial({ map: signAtlas(false), emissiveMap: signAtlas(true), emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   M.graffiti = new THREE.MeshStandardMaterial({ map: graffitiAtlas(), transparent: true, alphaTest: 0.3, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   M.rail = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0.2, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -24 });
   M.water = waterMaterial(quality);
   M.far = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
   M.farBox = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, emissive: 0xffc070, emissiveIntensity: 0 });
+  M.farBox.onBeforeCompile = (sh) => { // the far-off city's blocks: a dark roof and rows of windows, so they read as buildings (they fade into the plain colour once a row is under a pixel)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec4 vFb;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvec4 fb0 = instanceMatrix * vec4(position, 1.0); vec3 fbs = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), 0.0); vFb = vec4(abs(normal.x) > 0.5 ? position.z * fbs.x : position.x * fbs.x, position.y * fbs.y - 1.0, normal.y, fract(fb0.x * 0.013));');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vFb;').replace('#include <color_fragment>', `#include <color_fragment>
+      { vec2 w = max(fwidth(vFb.xy), vec2(0.01)); float roof = step(0.5, vFb.z); vec2 q = abs(fract(vFb.xy / vec2(3.2, 3.3) + vec2(0.0, -0.05)) - 0.5) * vec2(3.2, 3.3); float win = clamp((0.62 - q.x) / w.x + 0.5, 0.0, 1.0) * clamp((0.85 - q.y) / w.y + 0.5, 0.0, 1.0); win = mix(win, 0.2, smoothstep(0.8, 2.4, max(w.x, w.y)));
+        diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(0.06, 0.07, 0.08), win * 0.85), mix(vec3(0.13, 0.12, 0.11), diffuseColor.rgb * 0.45, vFb.w), roof); }`)
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= (1.0 - step(0.5, vFb.z));');
+  };
+  M.farBox.customProgramCacheKey = () => 'farBox2';
   // area-realism detail (src/city/areas.js): merged per tile, one draw call each
   M.wire = new THREE.LineBasicMaterial({ color: 0x23211f });
-  M.crop = new THREE.MeshStandardMaterial({ vertexColors: true, map: cropTex(), roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
+  M.crop = streetMaterial(po(-1, -2));
   // every text panel in one material: vertex 'atlas'.x = 1 glows at night (neon / shop / pylon), 0 doesn't (street, ghost signs)
   M.names = new THREE.MeshStandardMaterial({ map: nameTexture(), emissiveMap: nameTexture(), emissive: 0xffffff, emissiveIntensity: 0, alphaTest: 0.5, roughness: 0.55, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   M.names.onBeforeCompile = (sh) => {

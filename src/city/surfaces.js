@@ -83,7 +83,7 @@ const FRAG = `{
   vec3 tint = vColor.rgb * vColor.rgb, wall = tint, TR = TRIM[int(ti + 0.5)]; vec3 nm = vec3(0.0); float rough = 0.62, up = step(0.5, abs(N0.y));
   if (lay < ${N}.0) { vec4 tab = cyTab[li]; vec2 o = q / tab.w + vec2(seed * 0.37, seed * 0.11) * step(2.0, 0.0);
     vec3 c = textureGrad(cyCol, vec3(o, lay), qx / tab.w, qy / tab.w).rgb, n = textureGrad(cyNr, vec3(o, lay), qx / tab.w, qy / tab.w).rgb;
-    wall = tint * mix(c, c / max(tab.rgb, vec3(0.02)), own); nm = vec3(n.rg * 2.0 - 1.0, 0.0); rough = n.b; }
+    wall = tint * mix(c, c / max(tab.rgb, vec3(0.02)), own); nm = vec3(n.rg * 2.0 - 1.0, 0.0); rough = 0.62 + 0.38 * n.b; }
   // weather on the walls: grime rising from the ground, streaks and a broad unevenness
   float g1 = texture2D(wxMac, vec2(q.x * 0.083, q.y * 0.011) + seed).g, g2 = texture2D(wxMac, q * 0.043 + seed * 0.13).r;
   wall *= mix(1.0, (0.9 + 0.2 * g2) * (1.0 - 0.13 * smoothstep(0.5, 0.85, g1)) * (0.8 + 0.2 * smoothstep(-0.2, 0.9 + g1, q.y)), step(up, 0.5) * step(lay, ${N}.0));

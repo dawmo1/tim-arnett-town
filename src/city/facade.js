@@ -10,7 +10,7 @@ const WASH = [0xffffff, 0xf2e6de, 0xe9dcd2, 0xfff0e2, 0xdccfc8];
 const PAINTED = [0xe9e4d8, 0xc7cfc4, 0x9fb0b8, 0xd9b98a, 0x8f4a3a, 0x5d6b62, 0xefe9dc, 0x46525c];
 const STONES = [0xffffff, 0xeee8da, 0xdcd6c8];
 const TL = TRIMS.map(lin);
-export const trimCol = (i) => TL[i];
+const trimCol = (i) => TL[i];
 
 // d: { cell, seed, year, area, style, fp, hgt, sloped, house, store, tint (own colour for siding, stucco...) }
 export function look(d, s = d.seed) {

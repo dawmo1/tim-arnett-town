@@ -46,9 +46,9 @@ function* buildTerrain(t, B, step = 4) { // step 8 for the far LOD (same heights
       const ci = i * cs - (q & 1), cj = j * cs - (q >> 1), k0 = cls(ci, cj), G0 = urban && k0 === C.lawn ? URBAN[Math.floor(hash(Math.floor((t.ox + ci * 4) / 36) * 7.3 + Math.floor((t.oz + cj * 4) / 28) * 3.1) * 4)] : GROUND[k0] || LAWN;
       for (let l = 0; l < 8; l++) w[l] += G0[l] / 4; r += G0[8]; g += G0[9]; b += G0[10];
     }
-    if (y < 2.4) { // riverbanks: broken rock and mud down to the water
-      let near = 0; for (const [di, dj] of [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3], [2, 2], [-2, -2], [2, -2], [-2, 2]]) if (cls(i * cs + di, j * cs + dj) === WC) near = 1;
-      if (near) { const f = Math.min(1, Math.max(0, (2.4 - y) / 1.2)); for (let l = 0; l < 8; l++) w[l] *= 1 - f; w[5] += f * 0.7; w[3] += f * 0.3; }
+    if (y < 1.7) { // riverbanks: broken rock and mud down to the water
+      let near = 0; for (const [di, dj] of [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2], [1, 1], [-1, -1], [1, -1], [-1, 1]]) if (cls(i * cs + di, j * cs + dj) === WC) near = 1;
+      if (near) { const f = Math.min(1, Math.max(0, (1.7 - y) / 0.9)); for (let l = 0; l < 8; l++) w[l] *= 1 - f; w[5] += f * 0.7; w[3] += f * 0.3; }
     }
     if (nl > 4.6) { const f = Math.min(0.8, (nl - 4.6) * 0.7) * (w[0] + w[1]); w[0] *= 1 - f; w[1] *= 1 - f; w[2] += f * 0.5; w[3] += f * 0.5; } // steep: bare earth and leaves
     const k = (0.95 + hash(x * 0.37 + z * 1.13) * 0.1) / 4;
@@ -161,7 +161,7 @@ function roadLook(e, t) {
 }
 const BIG = new Set(['primary', 'secondary', 'tertiary', 'trunk', 'motor']);
 const RANKC = { motor: 7, trunk: 6, primary: 5, secondary: 4, tertiary: 3, minor: 2, residential: 1, service: 0, track: 0 };
-const surfCol = (e, L) => (L.gravel ? (e.cls === 'track' ? 0x8f8572 : 0xa39b8a) : L.brick ? 0x8a4b3b : ROAD_COL[e.cls] || 0x5a5855);
+const surfCol = (e, L) => (L.gravel ? (e.cls === 'track' ? 0x8f8572 : 0xa39b8a) : L.brick ? 0x7c5447 : ROAD_COL[e.cls] || 0x5a5855);
 // how a road is drawn (ground.js): what it's paved with, its lanes, and gutters where it has a kerb
 const roadKind = (e, L) => (L.gravel ? (e.cls === 'track' ? GK.dirt : GK.gravel) : L.brick ? GK.brick : e.cls === 'motor' ? GK.concrete : GK.asphalt);
 const roadStrip = (e, L) => strip(roadKind(e, L), e.width / 2, Math.max(1, e.lf + e.lb || 1), hash(e.id * 1.7), (L.sw.includes(-1) ? 1 : 0) + (L.sw.includes(1) ? 2 : 0));
@@ -244,12 +244,12 @@ function bridgeSlab(B, e, d, k, fa, fb, span, oL, oR, t, solid, runs) {
     obox(B, c[0], c[2], -hz, hx, w / 2 - 0.6, 0.95, c[3] - 1.2, c[3], PIER, PLAIN, 4, true); // cap beam under the slab
   }
 }
-const UP = 0.065; // how far a kerb stands up (feet and wheels ride 0.08 over the ground: data.js GROUND_LIFT)
+const PAD = lin(0xa8523c), UP = 0.065; // how far a kerb stands up (feet and wheels ride 0.08 over the ground: data.js GROUND_LIFT)
 // does another road's surface run over this road's sidewalk here (dual carriageways, sharp merges)?
 function crossed(e, side, x, z, nx, nz, hw) {
   const q = nearestEdge(x + nx * (hw + 1.3), z + nz * (hw + 1.3), 16, (o) => o !== e && !(o.flags & 1)); return !!q && q.d < (q.e.width || 7) / 2 + 1.5;
 }
-function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, deckB = null, pierSolid = null) { // lite: no paint (far LOD)
+function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, deckB = null, pierSolid = null, lotB = null) { // lite: no paint (far LOD)
   const WHITE = lin(0xeeeeea), YELLOW = lin(0xe8b923), CURB = lin(0xaaa598), WALKC = lin(0xb3ada1), BRICKW = lin(0x94604e), GRASS = [0.98, 0.98, 0.95];
   const C3 = [CURB, WALKC, BRICKW, GRASS, walkB, groundB];
   const deckY = (e, s, x, z) => (e.bridge ? pointOnEdge(e, s).y : terrainHeight(x, z));
@@ -389,6 +389,17 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
       for (const e of adj) { const s = J.trim.get(e.id) ?? r, at = e.a === k ? s : e.len - s, L = roadLook(e, t), o = e.width / 2 + (L.sw.length ? walkLayers(L, BIG.has(e.cls), C3).at(-1)[1] : 0); ring.push(stripAt(e, at, o), stripAt(e, at, -o)); }
       fan(walkB, hull(ring), x, z, yAt, 0.03, WALKC, strip(GK.corner));
     }
+    // kerb stones round the corners, between one leg's sidewalk and the next one's
+    if (!lite && !onBridge && adj.some((e) => roadLook(e, t).sw.length)) {
+      const mouths = adj.map((e) => { const s = J.trim.get(e.id) ?? r, at = e.a === k ? s : e.len - s; return [stripAt(e, at, e.width / 2), stripAt(e, at, -e.width / 2), roadLook(e, t).sw.length]; }), hit = (p, m) => { const dx = m[1][0] - m[0][0], dz = m[1][1] - m[0][1], l = Math.hypot(dx, dz) || 1; return Math.abs((p[0] - m[0][0]) * dz - (p[1] - m[0][1]) * dx) / l < 0.35 && ((p[0] - m[0][0]) * dx + (p[1] - m[0][1]) * dz) / l > -0.4 && ((p[0] - m[0][0]) * dx + (p[1] - m[0][1]) * dz) / l < l + 0.4; };
+      for (let i = 0; i < J.poly.length; i++) {
+        const p = J.poly[i], q = J.poly[(i + 1) % J.poly.length], L2 = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L2 < 0.6 || mouths.some((m) => hit(p, m) && hit(q, m))) continue;
+        if (!mouths.some((m) => m[2] && (hit(p, m) || hit(q, m)))) continue;
+        let nx = (q[1] - p[1]) / L2, nz = -(q[0] - p[0]) / L2; if ((p[0] - x) * nx + (p[1] - z) * nz < 0) { nx = -nx; nz = -nz; }
+        const at = strip(GK.kerb, 0.2, 1, hash(k + i)), P = [[p, 0], [q, 0], [q, 0.2], [p, 0.2]].map(([v, o]) => { const X2 = v[0] + nx * o, Z2 = v[1] + nz * o; return [X2, terrainHeight(X2, Z2) + (o ? 0.05 : 0.078), Z2]; });
+        face(walkB, P, [0, 1, 0], CURB, at, [[0, 0], [0, L2], [0.2, L2], [0.2, 0]]);
+      }
+    }
     const ctrl = N.ctrl[k], core = coreAt(x, z);
     // painted crosswalks at signals, and on every leg in a town core
     if (lite || (!ctrl && !core)) continue;
@@ -397,6 +408,10 @@ function* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, lite = false, dec
       const fromA = e.a === k, dirIn = fromA ? e.lb > 0 : e.lf > 0; // traffic arrives at this node along e
       const yy = (p) => (e.bridge ? p.y : terrainHeight(p.x, p.z)) + 0.09;
       if ((ctrl === 1 || core) && roadLook(e, t).sw.length && !roadLook(e, t).brick) zebra(e, fromA ? rr + 0.6 : e.len - rr - 0.6, fromA ? rr + 3.6 : e.len - rr - 3.6, yy);
+      if (lotB && !e.bridge && !roadLook(e, t).brick) for (const sd of roadLook(e, t).sw) { // the ribbed pads where a crosswalk meets the walk
+        const P = [[0.24, 1.2], [0.24, 2.9], [0.86, 2.9], [0.86, 1.2]].map(([o, q]) => { const [px, pz] = stripAt(e, fromA ? rr + q : e.len - rr - q, sd * (e.width / 2 + o)); return [px, terrainHeight(px, pz) + 0.075, pz]; });
+        face(lotB, P, [0, 1, 0], PAD, strip(GK.tactile), [[0, 0], [0, 1.7], [0.62, 1.7], [0.62, 0]]);
+      }
       if (dirIn && ctrl) { // stop line across the lanes coming in
         const lanes = e.lf + e.lb, lw = e.width / Math.max(1, lanes), nIn = fromA ? e.lb : e.lf;
         const q = pointOnEdge(e, fromA ? rr + 4.2 : e.len - rr - 4.2), q2 = pointOnEdge(e, fromA ? rr + 4.7 : e.len - rr - 4.7);
@@ -654,7 +669,7 @@ function wallSpec(rec, a, seed, fp, cx, cz, sloped) {
   const tc = tagCol(a.col); if (tc != null && cell !== 'glass' && cell !== 'ramp') tint = lin(tc);
   const D2 = { cell, bigBox, SL, seed, year: a.year || (a.area === 'core' ? 1905 : a.area === 'strip' ? 1978 : 1955), area: a.area, style: a.style, fp, hgt, sloped, house, store, tint, own: tc != null, shed: a.style === 'garage' || a.style === 'shed' || a.style === 'shed_big' || a.style === 'barn', kind: a.area === 'industrial' && cell.startsWith('brick') ? 'loft' : '' };
   D2.old = D2.year < 1950 && !sloped; D2.whole = hgt > 15 || hash(seed + 151) < 0.3 || !D2.old;
-  if (cell === 'siding' && !house && fp > 420) D2.tint = tint;
+  const m = Math.max(...tint); if (m > 0.62) D2.tint = tint.map((c) => c * 0.62 / m + c * 0.0); // (a sunlit white wall still shows its boards and joints)
   return D2;
 }
 // where a house's front door and garage doors go on its street wall
@@ -1232,12 +1247,12 @@ export function* buildTileSteps(t) {
   const groundB = new Buf('terrain'); yield* buildTerrain(t, groundB);
   yield;
   const roadB = new Buf('street'), roadLoB = new Buf('street'), lotB = new Buf('street'), walkB = new Buf('street'), markB = new Buf();
-  const bB = new Buf('facade'), sB = new Buf(), gB = new Buf(), glowB = new Buf(true), namesB = new Buf(true), cropB = new Buf();
+  const bB = new Buf('facade'), sB = new Buf(), gB = new Buf(), glowB = new Buf(true), namesB = new Buf(true), cropB = new Buf('street');
   const litB = namesB, solidB = bB;
   // boxes: the old per-prop boxes (not registered; stream.js makes walls from the data). solid: new things that block
   // (utility poles, walls, billboards, silos, towers, sheds, pylons), registered by stream.js with the tile
   const boxes = [], solid = [], foot = [], junk = [], trees = [], wires = [], newK = [], bigBoxes = [], yards = [], dealers = [], posts = [], doors = [];
-  const deckB = new Buf(); yield* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, false, deckB, solid);
+  const deckB = new Buf(); yield* buildRoads(t, roadB, roadLoB, walkB, markB, groundB, false, deckB, solid, lotB);
   yield;
   const lightsMapped = [];
   const has = dataPoints(t, junk, lightsMapped, solid, solidB, namesB, trees, posts);
@@ -1245,7 +1260,7 @@ export function* buildTileSteps(t) {
   yield;
   yield* buildBuildings(t, bB, boxes, foot, sB, gB, junk, { glowB, litB, namesB, solidB, lotB, newK, bigBoxes, yards, dealers, has, solid, posts, doors });
   const lights = [...lightsMapped, ...streetLights(t, junk, lightsMapped)];
-  parkingDetail(t, markB, lights, junk, bigBoxes, dealers);
+  parkingDetail(t, markB, lights, junk, bigBoxes, dealers, solidB);
   yield;
   streetSigns(t, namesB, solidB, boxes, posts);
   regionPlaces(t, { junk, lights, trees, posts, solid, SB: solidB, NB: namesB, walkB, groundB, lotB, markB });

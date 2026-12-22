@@ -80,7 +80,7 @@ function discardPatch(m) {
 function buildFar() {
   const c = D.coarse, w = c.w, h = c.h;
   const pos = new Float32Array(w * h * 3), colr = new Float32Array(w * h * 3), idx = [];
-  const land = new THREE.Color(0x7f9a5c), water0 = new THREE.Color(0x4a4a3a), off = new THREE.Color(0x6f8a52), city = new THREE.Color(0x8c8a84);
+  const land = new THREE.Color(0x66763f), water0 = new THREE.Color(0x4a4a3a), off = new THREE.Color(0x64733f), city = new THREE.Color(0x73706a);
   for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
     const k = j * w + i, kind = c.kind[k], y = c.heights[k] / 10;
     pos[k * 3] = c.x0 + i * c.step; pos[k * 3 + 1] = (kind === 1 ? -3 : y) - 1.2; pos[k * 3 + 2] = c.z0 + j * c.step;
@@ -115,7 +115,7 @@ function buildFar() {
   const o = new THREE.Object3D(), cl = new THREE.Color(), boxGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
   const cells = new Map(); // chunk key -> [{ m: matrix array, c: colour, key: tile key | null }]
   const put = (x, z, key) => { const ck = Math.floor(x / TILE / FAR_CELL) + ',' + Math.floor(z / TILE / FAR_CELL); let a = cells.get(ck); if (!a) cells.set(ck, (a = [])); a.push({ m: o.matrix.toArray(), c: cl.getHex(), key }); };
-  const STYLE = [0xa8705c, 0xcdbf9f, 0xd8d8d0, 0x7d97ab, 0xd9cfbd, 0xa9adb0];
+  const STYLE = [0x8a5a49, 0xa99c80, 0xb4b2a8, 0x66798a, 0xaea38f, 0x8b8c8a];
   for (let i = 0; i < nb; i++) {
     const [x, z, y, hh, r, st] = [b[i * 6], b[i * 6 + 1], b[i * 6 + 2], b[i * 6 + 3], b[i * 6 + 4], b[i * 6 + 5]];
     o.position.set(x, y - 1, z); o.scale.set(r * 1.7, hh + 1, r * 1.7); o.updateMatrix();

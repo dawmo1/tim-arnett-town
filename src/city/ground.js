@@ -7,12 +7,12 @@ import { CY, SF, CITY_GLSL } from './surfaces.js';
 import { lin } from './geom.js';
 
 // what a strip is: [kind + 32 gutter on the left + 64 gutter on the right, half width x 8 (0 = no lanes), lanes, seed]
-export const GK = { asphalt: 0, concrete: 1, brick: 2, gravel: 3, dirt: 4, lot: 5, drive: 6, walk: 8, kerb: 9, pavers: 10, corner: 11, tactile: 12 };
+export const GK = { asphalt: 0, concrete: 1, brick: 2, gravel: 3, dirt: 4, lot: 5, drive: 6, walk: 8, kerb: 9, pavers: 10, corner: 11, tactile: 12, crop: 13 };
 export const strip = (kind, hw = 0, lanes = 1, seed = 0, gut = 0) => [kind + gut * 32, Math.min(255, Math.round(hw * 8)), lanes, Math.floor(seed * 255)];
 
 // the terrain's layers, in weight order, and the colour each has at full weight (vertex colours are a tint on it)
 export const TERR = ['grass', 'meadow', 'leaves', 'dirt', 'gravel', 'rock', 'asphaltOld', 'walk'];
-export const TERR_COL = [0x5f7a34, 0x86834a, 0x574f33, 0x6e5a40, 0x857c69, 0x6c665a, 0x4f4d4a, 0x8b867b].map(lin);
+export const TERR_COL = [0x5b6a37, 0x84804a, 0x574f33, 0x6e5a40, 0x857c69, 0x6c665a, 0x4f4d4a, 0x8b867b].map(lin);
 const list = (a) => a.map((v) => (typeof v === 'number' ? (Number.isInteger(v) ? v + '.0' : v.toFixed(4)) : v)).join(', ');
 
 const ROUGH = 'roughnessFactor = clamp(gRough, 0.05, 1.0);'; // (mats.js weatherPatch puts it before the rain)
@@ -40,7 +40,7 @@ export function terrainMaterial(opt = {}) {
         if (l < 5) { vec2 r = vec2(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6) / (T.w * 3.1); s *= mix(1.0, dot(textureLod(cyCol, vec3(r, float(L)), 2.0).rgb / T.rgb, vec3(0.333)), 0.55 * (1.0 - far)); } // (a second, bigger layer turned: hides the tiling)
         c += f * min(s, vec3(2.6)) * GC[l]; nr += f * textureGrad(cyNr, vec3(p / T.w, float(L)), dx / T.w, dy / T.w).rgb; }
       c *= vColor.rgb * 2.0; float green = max(0.0, w[0] + w[1]) * step(0.0, float(1 - ia));
-      c = mix(c, c * vec3(1.22, 1.06, 0.7), smoothstep(0.5, 0.85, n3 * 0.6 + n1 * 0.4) * 0.7 * green); c *= mix(1.0, 0.72 + 0.56 * n3, 0.6); c *= 0.88 + 0.24 * n1;
+      c = mix(c, c * vec3(1.22, 1.06, 0.7), smoothstep(0.5, 0.85, n3 * 0.6 + n1 * 0.4) * 0.7 * green); c *= mix(1.0, 0.72 + 0.56 * n3, ia > 5 ? 0.3 : 0.6); c *= ia > 5 ? 0.94 + 0.12 * n1 : 0.88 + 0.24 * n1;
       float wet = smoothstep(0.55, 0.0, vGp.y + (n2 - 0.5) * 0.5) * clamp(w[5] + w[3], 0.0, 1.0); c *= 1.0 - 0.55 * wet; c = mix(c, c * vec3(0.8, 0.92, 0.72), wet * step(0.45, n1));
       gN = vec3(nr.r * 2.0 - 1.0, 0.0, nr.g * 2.0 - 1.0) * (1.0 - far); gRough = mix(0.86 + 0.14 * nr.b, 0.35, wet); diffuseColor.rgb = c; }`);
   };
@@ -57,12 +57,12 @@ export function streetMaterial(opt = {}) {
     frag(sh, `${COMMON} flat varying vec4 vGk; varying vec2 vR;
       vec3 gT(int L, vec2 p, out vec3 nr, vec2 dx, vec2 dy) { vec4 T = cyTab[L]; nr = textureGrad(cyNr, vec3(p / T.w, float(L)), dx / T.w, dy / T.w).rgb; return min(textureGrad(cyCol, vec3(p / T.w, float(L)), dx / T.w, dy / T.w).rgb / T.rgb, vec3(2.4)); }
       float ln(float d, float w, float pw) { return clamp((w * 0.5 + 0.5 * pw - abs(d)) / pw, 0.0, 1.0) * min(1.0, w / pw + 0.0); }`, `{
-      int fl = int(vGk.x + 0.5), kind = fl & 31; float hw = vGk.y / 8.0, lanes = max(1.0, vGk.z), sd = vGk.w / 255.0; vec2 p = vGp.xz, r = hw > 0.0 || kind > 7 ? vR : p;
+      int fl = int(vGk.x + 0.5), kind = fl & 31; float hw = vGk.y / 8.0, lanes = max(1.0, vGk.z), sd = vGk.w / 255.0; vec2 p = vGp.xz, r = hw > 0.0 || kind > 7 ? vR : p; if (kind == 13) r = vR;
       vec2 dx = dFdx(p), dy = dFdy(p), rx = dFdx(vR), ry = dFdy(vR), pr = max(abs(rx) + abs(ry), vec2(0.002)); float pw = max(length(dx) , length(dy)); vec2 pp = max(abs(dx) + abs(dy), vec2(0.002));
       float n1 = gMac(vWxP * 0.031), n2 = gMac(vWxP * 0.113 + 0.3), n3 = gMac(vWxP * 0.0077 + 0.1), near = 1.0 - smoothstep(0.05, 0.3, pw); vec3 nr, c, base = vColor.rgb * (kind < 8 ? 0.62 : 0.72); float jo = 0.0, rg = 0.0;
       if (kind == 0 || kind == 5 || kind == 1) {
         bool conc = kind == 1; int L = conc ? ${S('concrete')} : sd < 0.42 || kind == 5 ? ${S('asphaltOld')} : ${S('asphalt')}; c = gT(L, p, nr, dx, dy); if (L == ${S('asphaltOld')}) c = mix(vec3(1.0), c, 0.55); if (conc) c = mix(vec3(1.0), c, 0.8);
-        c *= base * (0.84 + 0.32 * n1) * (0.86 + 0.28 * n3); float shine = 0.0;
+        c *= base * (0.9 + 0.2 * n1) * (0.88 + 0.24 * n3); float shine = 0.0;
         if (hw > 0.0) {
           float x = r.x, s = r.y, lw = 2.0 * hw / lanes, li = floor((x + hw) / lw), l = (fract((x + hw) / lw) - 0.5) * lw;
           float tr = exp(-pow((abs(l) - 0.82) / 0.3, 2.0)), oil = exp(-pow(l / 0.3, 2.0));
@@ -72,10 +72,10 @@ export function streetMaterial(opt = {}) {
             vec2 pc = vec2(li, floor(s / 9.0 + sd * 7.0)); float h = cyH(pc + sd * 57.0), sy = fract(s / 9.0 + sd * 7.0) * 9.0; // (patches: a darker rectangle with a tar seam round it)
             if (h < (sd < 0.42 ? 0.16 : 0.07)) { float h2 = fract(h * 97.0), y0 = 1.0 + 3.0 * h2, y1 = y0 + 1.6 + 3.5 * fract(h * 331.0), x0 = -lw * (0.12 + 0.36 * fract(h * 53.0)), x1 = lw * (0.2 + 0.28 * fract(h * 71.0));
               float ins = min(min(l - x0, x1 - l), min(sy - y0, y1 - sy)); float in1 = clamp(ins / pw + 0.5, 0.0, 1.0); c = mix(c, c * (h2 < 0.6 ? 0.62 : 1.25), in1); c *= 1.0 - 0.55 * ln(ins, 0.07, pw); }
-            float wob = (gMac(vec2(x * 0.09, s * 0.013) + sd) - 0.5), gp = 13.0 + 6.0 * sd, ts = s + wob * 5.0 + 0.4 * sin(x * 1.7 + sd * 40.0), tk = floor(ts / gp), on = step(0.4, cyH(vec2(tk, sd * 77.0)));
-            float cr = on * ln(fract(ts / gp) * gp - gp * 0.5, 0.055, pr.y); cr = max(cr, step(0.42, n1) * ln(l - sign(l) * lw * 0.5 + wob * 0.6 + 0.06 * sin(s * 1.9), 0.05, pr.x)); // (tar poured in the cracks)
+            float gp = 13.0 + 6.0 * sd, tk = floor(s / gp), wob = gMac(vec2(x * 0.021 + tk * 0.37, sd)) - 0.5, ts = (fract(s / gp) - 0.5) * gp + wob * 3.0, on = step(0.4, cyH(vec2(tk, sd * 77.0))), wl = gMac(vec2(s * 0.012, sd)) - 0.5;
+            float cr = on * ln(ts, 0.055, pr.y); cr = max(cr, step(0.42, n1) * ln(l - sign(l) * lw * 0.5 + wl * 0.3 + 0.03 * sin(s * 1.3), 0.045, pr.x)); // (tar poured in the cracks)
             c *= 1.0 - 0.6 * cr; shine += cr * 0.35;
-            if ((fl & 96) != 0) { float mk = floor(s / 31.0 + sd), hm = cyH(vec2(mk, sd * 191.0)); if (hm < 0.55) { vec2 q = vec2(x - (fract(hm * 41.0) - 0.5) * hw, (fract(s / 31.0 + sd) - 0.2 - 0.6 * fract(hm * 13.0)) * 31.0); float d = length(q); if (d < 0.5) { float iron = clamp((0.34 - d) / pw + 0.5, 0.0, 1.0), pat = 0.75 + 0.5 * near * step(0.5, fract(q.x * 9.0)) * step(0.5, fract(q.y * 9.0)); c = mix(c * (1.0 - 0.45 * clamp((0.47 - d) / pw + 0.5, 0.0, 1.0)), vec3(0.075, 0.07, 0.065) * pat, iron); shine += 0.4 * iron; } } } // (manholes)
+            if ((fl & 96) != 0) { float mk = floor(s / 31.0 + sd), hm = cyH(vec2(mk, sd * 191.0)); if (hm < 0.55) { vec2 q = vec2(x - (fract(hm * 41.0) - 0.5) * hw, (fract(s / 31.0 + sd) - 0.2 - 0.6 * fract(hm * 13.0)) * 31.0); float d = length(q); if (d < 0.5) { float iron = clamp((0.34 - d) / pw + 0.5, 0.0, 1.0), pat = 0.75 + 0.5 * near * step(0.5, fract(q.x * 9.0)) * step(0.5, fract(q.y * 9.0)); c = mix(c * (1.0 - 0.45 * clamp((0.47 - d) / pw + 0.5, 0.0, 1.0)), vec3(0.075, 0.07, 0.065) * pat, iron); shine += 0.12 * iron; } } } // (manholes)
           }
           for (int k = 0; k < 2; k++) { float e = hw - (k == 0 ? -x : x); // distance in from this edge
             if ((fl & (k == 0 ? 32 : 64)) != 0) { if (e < 0.56) { vec3 n9; vec3 g = gT(${S('walk')}, p, n9, dx, dy) * vec3(0.21, 0.203, 0.188) * (0.72 + 0.5 * n2); float gi = clamp((0.46 - e) / pr.x + 0.5, 0.0, 1.0); g *= 1.0 - 0.5 * ln(fract(s / 3.0) * 3.0 - 1.5, 0.02, pr.y); g *= 0.5 + 0.5 * smoothstep(0.0, 0.2, e); c = mix(c * (1.0 - 0.4 * smoothstep(0.58, 0.46, e) * n2), g, gi); nr = mix(nr, n9, gi); c *= 1.0 - 0.6 * ln(e - 0.46, 0.03, pr.x); shine *= 1.0 - gi; } }
@@ -85,7 +85,11 @@ export function streetMaterial(opt = {}) {
       } else if (kind == 2 || kind == 10) { vec2 q = kind == 2 ? vec2(r.y, r.x) : r; vec2 qx = kind == 2 ? rx.yx : rx, qy = kind == 2 ? ry.yx : ry; if (hw == 0.0 && kind == 2) { q = p; qx = dx; qy = dy; } c = gT(${S('brickDark')}, q, nr, qx, qy) * base * (0.75 + 0.5 * n1); rg = nr.b;
         if (hw > 0.0) { float l = (fract((r.x + hw) / (2.0 * hw / lanes)) - 0.5) * 2.0 * hw / lanes; c *= 1.0 - 0.22 * exp(-pow((abs(l) - 0.82) / 0.35, 2.0)); } }
       else if (kind == 3 || kind == 4) { int L = kind == 3 ? ${S('gravel')} : ${S('dirt')}; c = gT(L, p, nr, dx, dy) * base * (0.8 + 0.4 * n1); rg = nr.b;
-        if (hw > 0.0) { float x = abs(r.x), tr = exp(-pow((mod(x, 1.9) - 0.9) / 0.35, 2.0)); c *= 0.9 + 0.22 * tr; vec3 n9; vec3 g = gT(${S('grass')}, p, n9, dx, dy) * vec3(0.115, 0.194, 0.034); float q = max(smoothstep(0.5, 0.0, hw - x + (n2 - 0.5) * 1.2), kind == 4 ? 0.8 * smoothstep(0.45, 0.15, x + (n2 - 0.5) * 0.5) : 0.0); c = mix(c, g, q); } }
+        if (hw > 0.0) { float x = abs(r.x), tr = exp(-pow((mod(x, 1.9) - 0.9) / 0.35, 2.0)); c *= 0.9 + 0.22 * tr; vec3 n9; vec3 g = gT(${S('grass')}, p, n9, dx, dy) * vec3(0.105, 0.145, 0.038); float q = max(smoothstep(0.5, 0.0, hw - x + (n2 - 0.5) * 1.2), kind == 4 ? 0.8 * smoothstep(0.45, 0.15, x + (n2 - 0.5) * 0.5) : 0.0); c = mix(c, g, q); } }
+      else if (kind == 13) { // a field: rows of leaves over bare soil, 30 inches apart (hw < 1: how tall / full the crop is)
+        float d = abs(fract(r.x / 0.762) - 0.5) * 0.762, full = 0.13 + 0.17 * hw; vec3 n9, soil = gT(${S('dirt')}, p, n9, dx, dy) * vec3(0.105, 0.072, 0.046); vec3 lf = gT(${S('meadow')}, r * 1.7, nr, rx * 1.7, ry * 1.7); float lum = dot(lf, vec3(0.333)); vec2 g = vec2(r.x * 4.0, r.y * 2.6);
+        float edge = full * (0.75 + 0.5 * gMac(r * vec2(0.31, 0.23)) + 0.25 * (lum - 1.0)), k = clamp((edge - d) / max(pr.x, 0.03) + 0.5, 0.0, 1.0); k = mix(k, clamp(edge * 2.0 / 0.762, 0.0, 1.0), smoothstep(0.25, 0.8, pr.x));
+        vec3 leaf = vColor.rgb * mix(lum, 1.0, 0.35) * (0.7 + 0.45 * smoothstep(edge, 0.0, d)) * (0.85 + 0.3 * n1); c = mix(soil * (1.0 - 0.45 * smoothstep(0.38, 0.1, d)), leaf, k); nr = mix(n9, nr, k); rg = 0.8; }
       else { // concrete you walk on: slabs with tooled joints, each poured a little different, some cracked
         c = gT(${S('walk')}, p, nr, dx, dy); c = mix(vec3(1.0), c, 0.75) * base; rg = nr.b; vec2 q = kind == 11 || kind == 6 ? p : r, qp = kind == 11 || kind == 6 ? pp : pr; float sl = kind == 9 ? 3.0 : kind == 6 ? 2.5 : 1.6;
         vec2 id = floor(q / sl); if (kind != 11 && kind != 6) id.x = floor(q.x / sl + 0.31); float h = cyH(id + 3.0 + (kind == 6 ? 0.0 : sd * 71.0)); c *= (0.86 + 0.22 * h) * (0.84 + 0.32 * n2) * (0.9 + 0.2 * n3);
@@ -107,5 +111,18 @@ export function paintMaterial(opt = {}) {
       diffuseColor.rgb = mix(vColor.rgb * (0.72 + 0.2 * s.g), vec3(0.1, 0.098, 0.093) * s, 0.12 + 0.72 * k); gRough = 0.62 + 0.3 * k; }`);
   };
   m.customProgramCacheKey = () => 'paint1';
+  return m;
+}
+// bridge decks, piers and rail structures: the vertex colour as cast concrete, formwork seams and rain streaks down the sides
+export function deckMaterial() {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }); m.userData.rough = ROUGH;
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, CY); vert(sh, '', '');
+    frag(sh, COMMON, `{ vec3 a = abs(vWxN); bool top = a.y > 0.6; vec2 p = top ? vGp.xz : a.x > a.z ? vGp.zy : vGp.xy; vec4 T = cyTab[${SF.concrete}]; vec3 s = texture(cyCol, vec3(p / T.w, ${SF.concrete}.0)).rgb / T.rgb; float n1 = gMac(vWxP * 0.031), pw = max(length(fwidth(p)), 0.003);
+      vec3 c = vColor.rgb * mix(vec3(1.0), min(s, vec3(2.0)), 0.7) * (0.86 + 0.28 * n1);
+      if (!top) { c *= 1.0 - 0.3 * smoothstep(0.45, 0.85, gMac(vec2(p.x * 0.09, p.y * 0.012))); float j = clamp((0.03 + pw - abs(fract(p.x / 6.0) * 6.0 - 3.0)) / pw, 0.0, 1.0) * min(1.0, 0.03 / pw); c *= 1.0 - 0.45 * j; }
+      gRough = 0.88; diffuseColor.rgb = c; }`);
+  };
+  m.customProgramCacheKey = () => 'deck1';
   return m;
 }
