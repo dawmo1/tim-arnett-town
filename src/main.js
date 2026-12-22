@@ -417,7 +417,7 @@ addEventListener('keydown', (e) => {
   if (phone.key(e)) { e.preventDefault(); mouseDown = false; aiming = false; me.lockOn = null; return; } // phone up: arrows / Enter / Backspace / Esc belong to it; drop held fire/aim
   if (e.key === 'Escape' && !locked) { if (!e.repeat && !escClosed()) openPause(); return; }
   if (e.code === 'Space' || e.code === 'Tab' || e.code.startsWith('Arrow')) e.preventDefault();
-  if (e.repeat) return;
+  if (e.repeat) { if (/^(Key[WASD]|Arrow)/.test(e.code) && playing && !entrance.active()) keys.add(e.code); return; } // (still held after a walk-in scene let go of the keys: you walk on)
   keys.add(e.code);
   if (e.code === 'KeyT' && !phone.isOpen()) { e.preventDefault(); openChat(); } // (not over the phone)
   if (gettingUp() && HANDS_FULL.has(e.code)) return; // still getting up off the ground: nothing to do with your hands yet (the key stays held, so walking / sprinting carries on once you're up)
