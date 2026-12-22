@@ -18,6 +18,8 @@ import { initBridgeLights, updateBridgeLights } from './bridgelights.js';
 import { updateSoundscape, updateFeet, engineKind } from './soundscape.js';
 import * as interior from './interiors.js';
 import { standHeight, floorAt, ceilAt } from './modelfloors.js';
+import { ride, rideHands, rideOf, leanBike } from './people/ride.js';
+import * as board from './board.js';
 import { initVenues, useVenue, updateVenues, seatNear, barMenu } from './venues.js';
 import { initEvents, updateEvents, eventBlips, toggleJob, offerHint, acceptOffer, forceEvent, shiftJob, currentMission } from './events.js';
 import { onInvite as jobInvite } from './jobnet.js'; // co-op job invites (Phase 8)
@@ -2485,6 +2487,7 @@ function rideUpdate(dt) {
   const p = seatPos(v, me.seat);
   me.ch.g.visible = true; me.ch.g.position.set(p.x, p.y, p.z); me.ch.g.rotation.set(0, v.h, 0);
   if (v.T.tank && me.seat === 1) { aimRoofGun(v, dt); animateCharacter(me.ch, dt, { sit: true, weapon: 'none', ...seatAimFields(v) }); return; }
+  if (rideOf(v)) { const sa = seatAimFields(v); animateCharacter(me.ch, dt, Object.assign(ride(me.ch, v, dt, me.seat), { weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none', wmodel: WEAPONS[me.weapon].kind === 'gun' ? WEAPONS[me.weapon].model : null }, sa)); rideHands(me.ch, v, me.seat, !!sa.seatAim); return; } // (up behind the rider)
   animateCharacter(me.ch, dt, { sit: true, weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none', wmodel: WEAPONS[me.weapon].kind === 'gun' ? WEAPONS[me.weapon].model : null, ...seatAimFields(v) });
 }
 function cancelEnter() {
@@ -2502,6 +2505,15 @@ function changedMind(e) {
   const pm = gamepad.move('foot'), st = Math.hypot(pm.fwd, pm.side); if (st > 0.5) on |= 256;
   if (e.keys0 === undefined) e.keys0 = on;
   e.keys0 &= on; return (on & ~e.keys0) !== 0;
+}
+const bo = { x: 0, y: 0, z: 0, h: 0, k: 0, up: -1, hide: false, done: false };
+// the pose for a moment of getting in (or out, played backwards): climbing, ducking in, a leg over
+function boardPose(v, P, o, sg) {
+  if (o.up >= 0) return { act: { n: 'carInHigh', k: 0.32 + 0.1 * Math.sin(o.up * Math.PI), side: sg } };
+  if (P.inside) return { speed: 1.4 };
+  if (P.top) return o.k < 0.5 ? { speed: 1.2 } : { act: { n: 'carIn', k: 0.25 + 0.75 * (o.k - 0.5) / 0.5, side: sg } };
+  if (v.T.bike) return { act: { n: 'bikeOn', k: o.k, side: sg } };
+  return { act: { n: P.n ? 'carIn' : entryAct(v), k: P.n ? 0.3 + 0.7 * o.k : o.k, side: sg } };
 }
 const e0 = { x: 0, y: 0, z: 0, h: 0 }, e1 = {}, stand0 = {};
 function enterUpdate(dt) {
@@ -2531,7 +2543,7 @@ function enterUpdate(dt) {
     if (dl < 0.5) me.h += angDiff(me.h, v.h - sg * Math.PI / 2) * Math.min(1, dt * 12); // (the last step already turning to the door)
     me.y += (underY(me.x, me.z, me.y + 0.3) - me.y) * Math.min(1, dt * 12);
     pose = { speed: e.sp };
-    if (left <= 0.02 || e.t > e.len / 3 + 3) { me.route = null; e.phase = v.T.bike || v.T.open ? (occupied && !e.seat ? 'yank' : 'in') : cj.firstPhase(v, e.seat, e.door); e.t = 0; pose = { speed: 1 }; } // locked: try the handle first (carjack.js)
+    if (left <= 0.02 || e.t > e.len / 3 + 3) { me.route = null; e.phase = v.T.bike || v.T.open ? (occupied && !e.seat ? 'yank' : 'in') : board.noDoor(v) ? 'in' : cj.firstPhase(v, e.seat, e.door); e.t = 0; pose = { speed: 1 }; } // locked: try the handle first (carjack.js)
   } else {
     const st = jack.standAt(v, e.door, stand0), c = Math.cos(v.h), s = Math.sin(v.h), ease = Math.min(1, dt * 12);
     if (e.phase !== 'in' && e.phase !== 'yank') { // stood at the handle, facing the car; a step back out of the way of the door as it swings
@@ -2560,20 +2572,15 @@ function enterUpdate(dt) {
       else vch = e.took === 2 ? remotes.get(e.puid)?.ch : driverOf(v);
       if (k >= 1) { e.phase = 'in'; e.t = 0; }
       e.k = k;
-    } else if (e.phase === 'in') { // duck under the roof, then turn and slide into the seat
-      // turn your back to the seat first, step in under the roof, then drop into it (the old one turned, slid and sank
-      // all at once, a sideways glide)
-      const across = e.door !== e.seat && !v.T.bike && !v.T.open, dur = v.T.bike ? 0.5 : across ? 1.15 : 0.85, k = Math.min(1, e.t / dur), sm = (x) => { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); };
-      const uh = v.T.bike ? sm(k) : sm(k / 0.55), u = v.T.bike ? sm(k) : sm((k - 0.12) / 0.72), uy = v.T.bike ? sm(k) : sm((k - 0.38) / 0.6);
-      if (!e.from) e.from = { x: me.x, y: me.y, z: me.z, h: me.h };
-      const st = seatPos(v, e.seat);
+    } else if (e.phase === 'in') { // up the steps, over the side, through the door and into the seat (board.js)
+      if (!e.from) { e.from = { x: me.x, y: me.y, z: me.z, h: me.h }; e.plan = board.planOf(v, e.seat, e.door, seatPos(v, e.seat)); }
+      const P = e.plan, across = e.door !== e.seat && !v.T.bike && !v.T.open;
       if (!v.T.bike && !v.T.open) openDoor(v, e.door, 700);
-      // (along the car before into it: through the middle of the opening, not across its back edge)
-      const dx = st.x - e.from.x, dz = st.z - e.from.z, al = dx * s + dz * c, ac = dx * c - dz * s, uf = Math.min(1, u * 1.6);
-      me.x = e.from.x + s * al * uf + c * ac * u; me.z = e.from.z + c * al * uf - s * ac * u; me.y = e.from.y + (st.y - e.from.y) * uy;
-      me.h = e.from.h + angDiff(e.from.h, v.h) * uh;
-      pose = v.T.bike ? (k < 0.85 && !v.T.open ? { act: { n: 'bikeOn', k: k / 0.85, side: sg } } : { sit: k > 0.5 }) : { act: { n: entryAct(v), k, side: sg } }; // (ANI-03: duck into a low car, climb up into a truck, over a boat's rail)
-      if (k >= 1 && (e.claim !== 'wait' || e.t > dur + 2)) { finishEnter(v, across); return; } // (the claim's answer, or 2 s without one: in anyway)
+      if (P.lad) board.ladder(v, P, scene);
+      board.inAt(v, P, across ? e.t * 0.8 : e.t, e.from, bo);
+      me.x = bo.x; me.y = bo.y; me.z = bo.z; me.h += angDiff(me.h, bo.h) * Math.min(1, dt * 18);
+      pose = boardPose(v, P, bo, sg);
+      if (bo.done && (e.claim !== 'wait' || e.t > P.up + P.over + 2)) { finishEnter(v, across); return; } // (the claim's answer, or 2 s without one: in anyway)
     }
   }
   myAct = pose.act || null;
@@ -2581,6 +2588,7 @@ function enterUpdate(dt) {
   me.ch.g.position.set(me.x, me.y, me.z);
   me.ch.g.rotation.set(0, me.h, 0);
   animateCharacter(me.ch, dt, pose);
+  if (e.phase === 'in' && e.plan) { me.ch.g.visible = !bo.hide; board.limbs(me.ch, v, e.plan, e.from, bo, !e.seat); }
   if (e.phase === 'open') jack.handOnDoor(me.ch, v, e.door, Math.min(1, Math.max(0, e.t / 0.5 - 0.1) * 6));
   else if (e.phase === 'yank' && vch) jack.holdOn(me.ch, vch, e.door, e.k);
 }
@@ -2724,7 +2732,7 @@ function leaveVehicle() {
     damageMe(Math.min(45, sp * 0.8), 'bailing out', '');
     return;
   }
-  if (v.T.bike || me.exitT > 0 || me.seat) { ejectMe(); return; } // (a passenger never steps the car, so no slow exit)
+  if (v.T.bike || me.exitT > 0 || me.seat) { if (sp < 2 && !(v.sinkT > 0) && !v.upset) stepOut(v); else ejectMe(); return; } // (a passenger never steps the car, so no slow exit; off a moving bike you just jump)
   me.exitT = 0.4;
   v.doorOpen = 1;
 }
@@ -2774,13 +2782,13 @@ function ejectMe() {
   v.doorOpen = 1; v.doorCloseAt = performance.now() + 500;
   const lx = Math.cos(v.h), lz = -Math.sin(v.h), off = v.T.wid / 2 + 0.7, seat = me.seat;
   me.seat = 0;
-  const d = seat ? doorSpot(v, seat) : { x: v.x + lx * off, z: v.z + lz * off }; // passengers: out beside their own seat
+  const d = doorSpot(v, seat); // out beside your own seat (a jet's cockpit or an airliner's door is metres ahead of its middle)
   // (a door against a wall: never out into the building behind it; the other side, the ends, else the nearest clear spot)
   const ex = Math.sin(v.h) * (v.T.len / 2 + 0.6), ez = Math.cos(v.h) * (v.T.len / 2 + 0.6);
   // (and never through a wall: a spot on the far side of a building's wall is inside it, and you were stuck in there)
   // (nor inside the car itself: with the doors and both ends walled off, the nearest clear spot was in its own body,
   // where you couldn't take a step)
-  const hl = v.T.len / 2 + 0.35, hw = v.T.wid / 2 + 0.35, fx_ = Math.sin(v.h), fz_ = Math.cos(v.h);
+  const hl = v.T.len / 2 + 0.35, hw = v.T.bike ? 0.5 : v.T.wid / 2 + 0.3, fx_ = Math.sin(v.h), fz_ = Math.cos(v.h);
   const reach = (x, z) => { const dx = x - v.x, dz = z - v.z; return !(Math.abs(dx * lx + dz * lz) < hw && Math.abs(dx * fx_ + dz * fz_) < hl) && W.lineOfSight(v.x, v.y + 0.9, v.z, x, v.y + 0.9, z); };
   const p = W.isLand(d.x, d.z) ? W.standSpot(d.x, d.z, [[v.x - lx * off, v.z - lz * off], [v.x - ex, v.z - ez], [v.x + ex, v.z + ez]], v.y, reach) : W.pushOutCircle(d.x, d.z, 0.4);
   me.x = p.x; me.z = p.z; me.y = W.isLand(p.x, p.z) ? underY(p.x, p.z, v.y + 0.5) : W.SWIM_Y; me.vy = 0; me.h = v.h; // (a helicopter on a roof: out onto the roof)
@@ -3598,7 +3606,7 @@ function updatePlayer(dt) {
     me.ch.g.position.set(p.x, p.y, p.z); me.ch.g.rotation.set(0, v.h, 0);
     myAct = { n: exitAct(v), k: 0.3 * (1 - me.exitT / 0.4), side: 1 };
     animateCharacter(me.ch, dt, { act: myAct });
-    if (me.exitT <= 0) { ejectMe(); me.exitStep = { v, from: p, to: { x: me.x, y: me.y, z: me.z }, h0: v.h, t: 0 }; v.doorCloseAt = performance.now() + 1200; }
+    if (me.exitT <= 0) stepOut(v);
     return;
   }
   if (me.exitStep) { exitStep(dt); me.vx = (me.x - px) / dt; me.vz = (me.z - pz) / dt; return; }
@@ -3746,9 +3754,33 @@ function seatDoor(v, dt) {
   if (!v.doorSeatAt && v.doorAngS < 0.01) { v.doorAngS = 0; d.rotation.y = 0; v.doorSeat = 0; return; }
   d.rotation.y = sd[1] * v.doorAngS;
 }
+// From the seat to standing beside it: the way in, backwards (board.js); with the door's own spot blocked, a plain step to
+// wherever there's room.
+function stepOut(v) {
+  const seat = me.seat, p = seatPos(v, seat), P = board.planOf(v, seat, seat, p); ejectMe();
+  const e = me.exitStep = { v, from: p, to: { x: me.x, y: me.y, z: me.z }, h0: v.h, t: 0, side: seat & 1 ? -1 : 1, seat };
+  const w = jack.doorSpot(v, seat), d = Math.hypot(w.x - me.x, w.z - me.z);
+  if (d < 1.1) { e.P = P; e.t = P.up + P.over * 0.85; if (d > 0.05 && !W.pushOutCircle(w.x, w.z, 0.3, me.y).hit) { e.to.x = w.x; e.to.z = w.z; } }
+  me.x = p.x; me.y = p.y; me.z = p.z; me.ch.g.position.set(p.x, p.y, p.z); // (still in the seat: not a frame at the far end first)
+  if (seat) openDoor(v, seat, 900 + P.up * 400); else v.doorCloseAt = performance.now() + 1200 + P.up * 400;
+}
 // Out of the seat: swing the legs out, stand up beside the car (turning toward the door and back), then shove it shut.
 function exitStep(dt) {
   const e = me.exitStep;
+  if (e.P) { // the way in, backwards (board.js)
+    const v = e.v, P = e.P, hurry = keys.has('KeyW') || keys.has('KeyS') || keys.has('KeyA') || keys.has('KeyD');
+    if (v.exploded || Math.hypot(v.vx || 0, v.vz || 0) > 3) { me.exitStep = null; return; }
+    e.t -= dt * (hurry ? 1.35 : 1);
+    if (P.lad) board.ladder(v, P, scene);
+    const q = Math.max(0, e.t); board.inAt(v, P, q < P.up ? q : P.up + (q - P.up) / 0.85, e.to, bo);
+    me.x = bo.x; me.y = bo.y; me.z = bo.z; me.h += angDiff(me.h, bo.h) * Math.min(1, dt * 14); me.moveSpeed = 0; me.vy = 0; me.fallTop = null;
+    const po = boardPose(v, P, bo, e.side); if (po.act && po.act.n === 'carIn') po.act = { n: 'carOut', k: 1 - po.act.k, side: e.side };
+    myAct = po.act || null;
+    me.ch.g.visible = !bo.hide; me.ch.g.position.set(me.x, me.y, me.z); me.ch.g.rotation.set(0, me.h, 0);
+    animateCharacter(me.ch, dt, po); board.limbs(me.ch, v, P, e.to, bo, false);
+    if (e.t <= 0 || (hurry && P.up && e.t < P.up * 0.5)) { me.ch.g.visible = true; me.exitStep = null; v.doorCloseAt = performance.now() + 220; if (!v.T.bike && !v.T.open && !board.noDoor(v)) anim.play('shutStand', 0.5, { lock: false }); }
+    return;
+  }
   e.t += dt;
   const k = Math.min(1, e.t / 0.7), u = k * k * (3 - 2 * k);
   if (keys.has('KeyW') || keys.has('KeyS') || keys.has('KeyA') || keys.has('KeyD') ? k > 0.6 : false) e.t = 0.7; // in a hurry: cut it short
@@ -4339,26 +4371,20 @@ function driveUpdate(dt, fwd, side) {
   me.x = v.x; me.z = v.z; me.y = Math.max(W.SWIM_Y, v.y); me.h = v.h; me.vx = v.vx; me.vz = v.vz; me.moveSpeed = 0;
   writeVeh(v);
   me.ch.g.visible = true;
+  if (v.T.bike) { v.tilt = leanBike(v, dt); v.mesh.userData.body.rotation.z = v.tilt; } // (eased; the rider leans with the bike)
   if (v.T.ebike) { animateCharacter(me.ch, dt, { ...ebikes.rideEbike(me.ch, v, dt, fwd > 0), weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none' }); ebikes.afterRide(me.ch); }
-  else if (v.T.bike) {
-    riderPose(me.ch, v);
-    if (v.T.tank && me.seat === 1) { aimRoofGun(v, dt); animateCharacter(me.ch, dt, { sit: true, weapon: 'none', ...seatAimFields(v) }); return; }
-  animateCharacter(me.ch, dt, { sit: true, weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none', ...seatAimFields(v) });
+  else if (rideOf(v)) {
+    const sa = seatAimFields(v);
+    animateCharacter(me.ch, dt, Object.assign(ride(me.ch, v, dt), { weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none' }, sa)); rideHands(me.ch, v, 0, !!sa.seatAim);
   } else { // at the wheel (pulling the door shut just after getting in)
     const p = seatPos(v, 0);
     me.ch.g.position.set(p.x, p.y, p.z); me.ch.g.rotation.set(0, v.h, 0);
-    animateCharacter(me.ch, dt, myAct ? { act: myAct } : { drive: true, steer: v.steerVis || 0, brace: braceOf(v, dt), ...seatAimFields(v) });
+    animateCharacter(me.ch, dt, myAct ? { act: myAct } : { drive: true, steer: v.steerVis || 0, brace: braceOf(v, dt), ...seatAimFields(v) }); if (!myAct) board.cabinFeet(me.ch, v);
   }
 }
 
-// a motorbike / scooter rider: leaning with the bike, tipped back with it in a wheelie (pivoting on the back wheel)
-function riderPose(ch, v) {
-  const p = v.wh || 0, piv = (p >= 0 ? -1 : 1) * v.T.len * 0.32, up = Math.abs(piv * Math.sin(p)), back = piv * (1 - Math.cos(p)) - 0.25;
-  ch.g.position.set(v.x + Math.sin(v.h) * back, v.y + 0.2 + up + 0.25 * Math.sin(Math.max(0, p)), v.z + Math.cos(v.h) * back);
-  ch.g.rotation.set(0, v.h, 0); ch.g.rotateZ(v.tilt || 0); if (p) ch.g.rotateX(-p);
-}
 let bigMapT = 0;
-initRemotes({ WEAPONS, scene, camera, vehicles, vehById, remotes, me, farVeh, seatPos, braceOf, riderPose, inOtherRoom, pullStep,
+initRemotes({ WEAPONS, scene, camera, vehicles, vehById, remotes, me, farVeh, seatPos, braceOf, inOtherRoom, pullStep,
   get playing() { return playing; } });
 
 let peakStars = 0, survive5 = 0, robberyPrompt = '', robberyBar = null;
@@ -4874,7 +4900,7 @@ function bodyShop(v, o) { shopOpen = true; paused = true; keys.clear(); mouseDow
 // in a mod shop's drive in / out (modshop.js moves the car): the driver sits at the wheel
 function shopSeat(v, dt) {
   me.x = v.x; me.z = v.z; me.y = v.y; me.h = v.h; me.vx = me.vz = 0; me.moveSpeed = 0; me.ch.g.visible = true;
-  if (v.T.bike) { riderPose(me.ch, v); animateCharacter(me.ch, dt, { sit: true }); }
+  if (rideOf(v)) { animateCharacter(me.ch, dt, ride(me.ch, v, dt)); rideHands(me.ch, v); }
   else { const p = seatPos(v, 0); me.ch.g.position.set(p.x, p.y, p.z); me.ch.g.rotation.set(0, v.h, 0); animateCharacter(me.ch, dt, { drive: true, steer: 0 }); }
   writeVeh(v);
 }
@@ -5988,6 +6014,7 @@ function update(dt, t) {
   farCarsEnd();
   updateGrenades(dt); safe('throwarc', throwPreview);
   cj.update(dt);
+  board.ladderTick(dt);
   if (backs) takeBackStep(dt);
   seatPeople(dt);
   updateWantedLevel(dt);

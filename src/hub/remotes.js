@@ -1,6 +1,8 @@
 // The other players on your screen: built, moved, animated, dressed and tagged from their network records once a frame.
 // What it needs of main.js comes in through initRemotes: constants and functions by name, main.js variables that change
 // through the ctx's getters (C.playing).
+import { ride, rideHands, rideOf } from '../people/ride.js';
+import { cabinFeet } from '../board.js';
 import * as W from '../world.js';
 import { makeCharacter, animateCharacter, placeCharacter, randomLook, nameTag, disposeTag, disposeCharacter, muzzleOf } from '../character.js';
 import { scareTraffic } from '../traffic.js';
@@ -27,10 +29,10 @@ import * as ray from '../raygun.js';
 import * as jack from '../jack.js';
 import { takeOut, driverOf } from '../occupants.js';
 
-let C, WEAPONS, scene, camera, vehicles, vehById, remotes, me, farVeh, seatPos, braceOf, riderPose, inOtherRoom, pullStep;
+let C, WEAPONS, scene, camera, vehicles, vehById, remotes, me, farVeh, seatPos, braceOf, inOtherRoom, pullStep;
 export function initRemotes(c) {
   C = c;
-  ({ WEAPONS, scene, camera, vehicles, vehById, remotes, me, farVeh, seatPos, braceOf, riderPose, inOtherRoom, pullStep } = c);
+  ({ WEAPONS, scene, camera, vehicles, vehById, remotes, me, farVeh, seatPos, braceOf, inOtherRoom, pullStep } = c);
 }
 
 // Another player pulling a driver out (their 'carYank' action): this screen plays the driver's half itself, with the
@@ -183,10 +185,11 @@ export function updateRemotes(dt) {
       // (bit 256: aiming out of the vehicle, s[19] the aim's yaw from the nose, s[18] its pitch)
       const sa = (s[17] | 0) & 256 ? { seatAim: { yaw: +s[19] || 0, pitch: +s[18] || 0 }, weapon: 'gun', wmodel: WEAPONS[r.weapon]?.model ?? null } : {};
       if (seat === 1 && vo.T.tank) { if ((s[17] | 0) & 256) { vo.mgY = +s[19] || 0; vo.mgP = (+s[18] || 0) / 57; } const sp = seatPos(vo, 1); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animR(r, dt, { sit: true, weapon: 'none' }); } // (on the roof gun)
+      else if (seat > 0 && rideOf(vo)) { animR(r, dt, Object.assign(ride(r.ch, vo, dt, seat), { weapon: wk }, sa)); rideHands(r.ch, vo, seat, !!sa.seatAim); }
       else if (seat > 0) { const sp = seatPos(vo, seat); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animR(r, dt, { sit: true, weapon: wk, ...sa }); }
       else if (vo.T.ebike) { animR(r, dt, { ...ebikes.rideEbike(r.ch, vo, dt, !!vo.netPedal), weapon: wk }); ebikes.afterRide(r.ch); }
-      else if (vo.T.bike) { riderPose(r.ch, vo); animR(r, dt, { sit: true, weapon: wk, ...sa }); }
-      else { const sp = seatPos(vo, 0); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animR(r, dt, ra && ra.n === 'carShut' ? { act: ra } : { drive: true, steer: vo.steerVis || 0, brace: braceOf(vo, dt), ...sa }); }
+      else if (rideOf(vo)) { animR(r, dt, Object.assign(ride(r.ch, vo, dt), { weapon: wk }, sa)); rideHands(r.ch, vo, 0, !!sa.seatAim); }
+      else { const sp = seatPos(vo, 0); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animR(r, dt, ra && ra.n === 'carShut' ? { act: ra } : { drive: true, steer: vo.steerVis || 0, brace: braceOf(vo, dt), ...sa }); cabinFeet(r.ch, vo); }
     } else if (r.veh && farVeh.has(r.veh) && !r.dead) {
       r.ch.g.visible = false; // in a car too far off to be built (a speck at that range): don't stand them in the road
     } else if ((r.dead || s[16]) && !r.ch.rag) {
