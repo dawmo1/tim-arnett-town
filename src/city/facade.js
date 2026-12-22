@@ -104,7 +104,7 @@ export function drawWalls(B, d, k, w, baseY, top, hf, lite) {
       return;
     }
     if (W.party) { strip(B, W, 0, L, yb, top, k.tint, blank(k), baseY); return; }
-    const q = d.store || (d.old && !W.street && k.win !== 'loft') ? { ...k, win: d.old ? 'back' : 'none', pitch: 3.9, storey: 3.6 } : k;
+    const q = d.store || (d.old && !W.street && k.win !== 'loft' && k.win !== 'ramp') ? { ...k, win: d.old ? 'back' : 'none', pitch: 3.9, storey: 3.6 } : k;
     if (q.win === 'high') { // sheds and plants: a strip of windows up under the eaves
       if (H < 4) strip(B, W, 0, L, yb, top, q.tint, blank(q), baseY); else { const nb = grid(L, 6), sh = Math.min(6.3, H); strip(B, W, 0, L, top - sh, top, q.tint, at(q.surf, hash(q.seed * 99 + i) < 0.6 ? ST.high : 0, q.seed, q.trim, L / nb, sh, 1, nb), top - sh); strip(B, W, 0, L, yb, top - sh, q.tint, blank(q), top - sh); }
       return;

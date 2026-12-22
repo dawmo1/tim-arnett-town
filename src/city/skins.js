@@ -24,11 +24,12 @@ export function skinBody(m, WX, house = false) { // house: painted siding on its
         c *= mix(1.0, 0.74, smoothstep(0.25, 0.75, mx)); // (weathered: clean paint blew out in the sun)
         float side = 1.0 - smoothstep(0.35, 0.75, abs(nn.y)), st = texture2D(lmMac, vec2(p.x * 0.083, p.y * 0.011)).g - 0.5, bl = texture2D(lmMac, vLmW.xz * 0.005).r - 0.5, b2 = texture2D(lmMac, p * 0.041).g - 0.5;
         c *= 1.0 + (st * 0.22 + bl * 0.14 + b2 * 0.12) * side + (bl * 0.14 + b2 * 0.24) * (1.0 - side);
+        if (nn.y < -0.6) c *= vec3(0.72, 0.56, 0.68); // (undersides: less of the lawn's green light)
         float up = smoothstep(0.55, 0.9, nn.y); c *= 1.0 - 0.25 * lmWet * up * (1.0 - lmSnow); c = mix(c, vec3(0.7, 0.735, 0.79), lmSnow * up); kR = mix(kR, 0.3, lmWet * up * (1.0 - lmSnow)); diffuseColor.rgb = c; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(kR, 0.05, 1.0);')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(kN, 0.0)).xyz);');
   };
-  m.customProgramCacheKey = () => house ? 'lmSkin3h' : 'lmSkin3';
+  m.customProgramCacheKey = () => house ? 'lmSkin4h' : 'lmSkin4';
   return m;
 }
 // Glass (and lit windows: lit = true, which glow at night, each its own shade): the sky caught unevenly, darker low down
@@ -37,13 +38,13 @@ export function skinGlass(m, WX, lit) {
     Object.assign(sh.uniforms, CY, { lmMac: WX.macro, lmSnow: WX.snow, lmWet: WX.wet }); VERT(sh);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${HEAD}`).replace('#include <color_fragment>', `#include <color_fragment>
       float kLit; { vec3 nn = lmN(), P = vLmW; vec2 t = abs(nn.y) > 0.8 ? vec2(1.0, 0.0) : normalize(vec2(-nn.z, nn.x) + vec2(1e-5, 0.0)); vec2 p = vec2(dot(P.xz, t), abs(nn.y) > 0.8 ? P.z : P.y);
-        vec3 a = texture2D(lmMac, p * 0.031).rgb - 0.5, b = texture2D(lmMac, p * 0.11 + 0.37).rgb - 0.5; diffuseColor.rgb *= ${lit ? '0.8 + 0.5 * a.g' : '0.62 + 0.9 * a.r + 0.3 * b.g'}; kLit = clamp(0.62 + 1.5 * a.b + 0.5 * b.r, 0.18, 1.25);
+        vec3 a = texture2D(lmMac, p * 0.031).rgb - 0.5, b = texture2D(lmMac, p * 0.11 + 0.37).rgb - 0.5; diffuseColor.rgb *= ${lit ? '0.8 + 0.5 * a.g' : '0.62 + 0.9 * a.r + 0.3 * b.g'}; ${lit ? '' : 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3333))), 0.55);'} kLit = clamp(0.62 + 1.5 * a.b + 0.5 * b.r, 0.18, 1.25);
         vec2 w = (a.rg * 0.05 + b.rg * 0.025); kN = vec3(t.x * w.x, w.y, t.y * w.x); kR = 0.07; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = kR;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(kN, 0.0)).xyz);')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance *= kLit * mix(vec3(1.0, 0.86, 0.7), vec3(0.85, 0.95, 1.1), step(1.0, kLit));');
   };
-  m.customProgramCacheKey = () => (lit ? 'lmLit3' : 'lmGlass3');
+  m.customProgramCacheKey = () => (lit ? 'lmLit3' : 'lmGlass4');
   return m;
 }
 // ---------- window frames: the models' windows are bare panes. For each upright pane in a model's near level this

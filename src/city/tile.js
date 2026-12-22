@@ -36,6 +36,11 @@ function* buildTerrain(t, B, step = 4) { // step 8 for the far LOD (same heights
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) hgt[j * S + i] = terrainHeight(t.ox + i * step, t.oz + j * step);
   const cls = (i, j) => t.c[Math.max(0, Math.min(49, j)) * 50 + Math.max(0, Math.min(49, i))];
   const urban = coreAt(t.ox + 100, t.oz + 100), WC = C.water;
+  // streets and sidewalks have strips of their own on top: under them the ground is whatever lies beside them, so the
+  // lawn runs clean up to the walk's edge instead of fading out in a smear of asphalt and concrete
+  const hard = (k) => k === C.road || k === C.walk, RING = [[0, 1], [0, -1], [1, 0], [-1, 0], [1, 1], [-1, -1], [1, -1], [-1, 1], [0, 2], [0, -2], [2, 0], [-2, 0], [2, 1], [-2, -1], [1, 2], [-1, -2], [2, -1], [-2, 1], [-1, 2], [1, -2], [0, 3], [0, -3], [3, 0], [-3, 0]], und = new Map();
+  const under = (i, j) => { const k = cls(i, j); if (!hard(k)) return [k, i, j]; const id = (j + 9) * 99 + i; let r = und.get(id); if (r) return r; r = [k, i, j]; for (const [a, b] of RING) { const q = cls(i + a, j + b); if (!hard(q) && q !== C.building && q !== WC) { r = [q, i + a, j + b]; break; } } und.set(id, r); return r; };
+  const by = new Map(), byStreet = (i, j) => { const id = (j + 9) * 99 + i; let r = by.get(id); if (r === undefined) { r = false; for (let k = 0; k < 20 && !r; k++) r = hard(cls(i + RING[k][0], j + RING[k][1])); by.set(id, r); } return r; };
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
     if (i === 0 && j % 12 === 11) yield;
     const x = t.ox + i * step, z = t.oz + j * step, y = hgt[j * S + i];
@@ -43,7 +48,7 @@ function* buildTerrain(t, B, step = 4) { // step 8 for the far LOD (same heights
     const nl = Math.hypot(hx, 4, hz);
     const w = new Float32Array(8); let r = 0, g = 0, b = 0;
     for (let q = 0; q < 4; q++) {
-      const ci = i * cs - (q & 1), cj = j * cs - (q >> 1), k0 = cls(ci, cj), G0 = urban && k0 === C.lawn ? URBAN[Math.floor(hash(Math.floor((t.ox + ci * 4) / 36) * 7.3 + Math.floor((t.oz + cj * 4) / 28) * 3.1) * 4)] : GROUND[k0] || LAWN;
+      const [k0, ci, cj] = under(i * cs - (q & 1), j * cs - (q >> 1)), G0 = urban && k0 === C.lawn && byStreet(ci, cj) ? GROUND[C.walk] /* downtown it's paved up to the shop fronts */ : urban && k0 === C.lawn ? URBAN[Math.floor(hash(Math.floor((t.ox + ci * 4) / 36) * 7.3 + Math.floor((t.oz + cj * 4) / 28) * 3.1) * 4)] : GROUND[k0] || LAWN;
       for (let l = 0; l < 8; l++) w[l] += G0[l] / 4; r += G0[8]; g += G0[9]; b += G0[10];
     }
     if (y < 1.7) { // riverbanks: broken rock and mud down to the water

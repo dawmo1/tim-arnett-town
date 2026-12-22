@@ -190,6 +190,7 @@ const FRAG = `{
       }
     }
   }
+  if (normalize(vWxN).y < -0.6) col *= vec3(0.5, 0.38, 0.46); // (undersides: the lawn's green light made every ledge glow)
   diffuseColor.rgb *= col; fRough = rough; fMet = met; fN = (T * nm.x + B * nm.y) * (1.0 - 0.9 * fGlass * step(0.05, abs(nm.x) + abs(nm.y))); }`;
 
 // The building material. envIntensity etc. stay three.js's own; emissiveIntensity is moved by daynight.js (night).
@@ -207,7 +208,7 @@ export function facadeMaterial(WX, GLOW) {
       .replace('#include <normal_fragment_maps>', 'normal = normalize(normal + (viewMatrix * vec4(fN, 0.0)).xyz);')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = fEm * mix(1.0, max(totalEmissiveRadiance.r, 0.35), cyNight);')
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-        material.diffuseColor = mix(material.diffuseColor, fDiff, fGlass); material.specularColor = mix(material.specularColor, vec3(0.085), fGlass); material.roughness = mix(material.roughness, 0.07, fGlass);`);
+        material.diffuseColor = mix(material.diffuseColor, fDiff, fGlass); material.specularColor = mix(material.specularColor, vec3(0.07, 0.062, 0.053), fGlass); material.roughness = mix(material.roughness, 0.07, fGlass);`);
   };
   m.customProgramCacheKey = () => 'facade1';
   return m;

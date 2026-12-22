@@ -32,19 +32,20 @@ export function terrainMaterial(opt = {}) {
     vert(sh, 'attribute vec4 ga, gb; varying vec4 vGa, vGb;', 'vGa = ga; vGb = gb;');
     frag(sh, `${COMMON} varying vec4 vGa, vGb; const int GL[8] = int[8](${TERR.map((k) => SF[k]).join(', ')}); const vec3 GC[8] = vec3[8](${TERR_COL.map((c) => `vec3(${list(c)})`).join(', ')});`, `{
       vec2 p = vGp.xz; vec2 dx = dFdx(p), dy = dFdy(p); float n1 = gMac(vWxP * 0.031), n2 = gMac(vWxP * 0.173 + 0.37), n3 = gMac(vWxP * 0.0071 + 0.61), far = clamp(length(fwidth(p)) * 0.8, 0.0, 1.0);
-      float w[8] = float[8](vGa.x, vGa.y, vGa.z, vGa.w, vGb.x, vGb.y, vGb.z, vGb.w); float a = -1.0, b = -1.0; int ia = 0, ib = 0;
-      for (int i = 0; i < 8; i++) { float q = w[i], e = fract(float(i) * 0.618); if (q > 0.004) q += (mix(n1, n2, e) - 0.5) * (i == 0 || i == 1 ? 1.1 : 0.8) * min(1.0, 5.0 * q * (1.02 - q)) + (n2 - 0.5) * 0.12 * (e - 0.5); if (q > a) { b = a; ib = ia; a = q; ia = i; } else if (q > b) { b = q; ib = i; } }
+      float w[8] = float[8](vGa.x, vGa.y, vGa.z, vGa.w, vGb.x, vGb.y, vGb.z, vGb.w); float a = -1.0, b = -1.0; int ia = 0, ib = 0; float rag = 1.0 - 0.9 * min(1.0, 2.0 * (w[6] + w[7])); // (paving keeps a clean edge)
+      for (int i = 0; i < 8; i++) { float q = w[i], e = fract(float(i) * 0.618); if (q > 0.004) q += (mix(n1, n2, e) - 0.5) * (i == 0 || i == 1 ? 1.1 : 0.8) * rag * min(1.0, 5.0 * q * (1.02 - q)) + (n2 - 0.5) * 0.12 * (e - 0.5); if (q > a) { b = a; ib = ia; a = q; ia = i; } else if (q > b) { b = q; ib = i; } }
       float t = b < 0.0 ? 0.0 : 0.5 * smoothstep(-0.16, 0.0, b - a) ; vec3 c = vec3(0.0); vec3 nr = vec3(0.0);
       for (int k = 0; k < 2; k++) { int l = k == 0 ? ia : ib; float f = k == 0 ? 1.0 - t : t; if (f < 0.004) continue;
         int L = GL[l]; vec4 T = cyTab[L]; vec3 s = textureGrad(cyCol, vec3(p / T.w, float(L)), dx / T.w, dy / T.w).rgb / T.rgb;
         if (l < 5) { vec2 r = vec2(p.x * 0.8 + p.y * 0.6, p.y * 0.8 - p.x * 0.6) / (T.w * 3.1); s *= mix(1.0, dot(textureLod(cyCol, vec3(r, float(L)), 2.0).rgb / T.rgb, vec3(0.333)), 0.55 * (1.0 - far)); } // (a second, bigger layer turned: hides the tiling)
+        if (l > 5) s = mix(vec3(1.0), s / max(textureLod(cyCol, vec3(p / T.w, float(L)), 5.0).rgb / T.rgb, vec3(0.3)), l == 7 ? 0.5 : 0.8); // (its grain without its clouds)
         c += f * min(s, vec3(2.6)) * GC[l]; nr += f * textureGrad(cyNr, vec3(p / T.w, float(L)), dx / T.w, dy / T.w).rgb; }
       c *= vColor.rgb * 2.0; float green = max(0.0, w[0] + w[1]) * step(0.0, float(1 - ia));
-      c = mix(c, c * vec3(1.22, 1.06, 0.7), smoothstep(0.5, 0.85, n3 * 0.6 + n1 * 0.4) * 0.7 * green); c *= mix(1.0, 0.72 + 0.56 * n3, ia > 5 ? 0.3 : 0.6); c *= ia > 5 ? 0.94 + 0.12 * n1 : 0.88 + 0.24 * n1;
+      c = mix(c, c * vec3(1.22, 1.06, 0.7), smoothstep(0.5, 0.85, n3 * 0.6 + n1 * 0.4) * 0.7 * green); c *= mix(1.0, 0.72 + 0.56 * n3, ia == 7 ? 0.12 : ia == 6 ? 0.2 : 0.6); c *= ia > 5 ? 0.97 + 0.06 * n1 : 0.88 + 0.24 * n1;
       float wet = smoothstep(0.55, 0.0, vGp.y + (n2 - 0.5) * 0.5) * clamp(w[5] + w[3], 0.0, 1.0); c *= 1.0 - 0.55 * wet; c = mix(c, c * vec3(0.8, 0.92, 0.72), wet * step(0.45, n1));
       gN = vec3(nr.r * 2.0 - 1.0, 0.0, nr.g * 2.0 - 1.0) * (1.0 - far); gRough = mix(0.86 + 0.14 * nr.b, 0.35, wet); diffuseColor.rgb = c; }`);
   };
-  m.customProgramCacheKey = () => 'terrain1';
+  m.customProgramCacheKey = () => 'terrain2';
   return m;
 }
 
@@ -61,7 +62,7 @@ export function streetMaterial(opt = {}) {
       vec2 dx = dFdx(p), dy = dFdy(p), rx = dFdx(vR), ry = dFdy(vR), pr = max(abs(rx) + abs(ry), vec2(0.002)); float pw = max(length(dx) , length(dy)); vec2 pp = max(abs(dx) + abs(dy), vec2(0.002));
       float n1 = gMac(vWxP * 0.031), n2 = gMac(vWxP * 0.113 + 0.3), n3 = gMac(vWxP * 0.0077 + 0.1), near = 1.0 - smoothstep(0.05, 0.3, pw); vec3 nr, c, base = vColor.rgb * (kind < 8 ? 0.62 : 0.72); float jo = 0.0, rg = 0.0;
       if (kind == 0 || kind == 5 || kind == 1) {
-        bool conc = kind == 1; int L = conc ? ${S('concrete')} : sd < 0.42 || kind == 5 ? ${S('asphaltOld')} : ${S('asphalt')}; c = gT(L, p, nr, dx, dy); if (L == ${S('asphaltOld')}) c = mix(vec3(1.0), c, 0.55); if (conc) c = mix(vec3(1.0), c, 0.8);
+        bool conc = kind == 1; int L = conc ? ${S('concrete')} : sd < 0.42 || kind == 5 ? ${S('asphaltOld')} : ${S('asphalt')}; c = gT(L, p, nr, dx, dy); if (L == ${S('asphaltOld')}) { vec4 T = cyTab[L]; c = mix(vec3(1.0), c / max(textureLod(cyCol, vec3(p / T.w, float(L)), 5.0).rgb / T.rgb, vec3(0.3)), 0.6); } if (conc) c = mix(vec3(1.0), c, 0.8);
         c *= base * (0.9 + 0.2 * n1) * (0.88 + 0.24 * n3); float shine = 0.0;
         if (hw > 0.0) {
           float x = r.x, s = r.y, lw = 2.0 * hw / lanes, li = floor((x + hw) / lw), l = (fract((x + hw) / lw) - 0.5) * lw;
@@ -78,7 +79,7 @@ export function streetMaterial(opt = {}) {
             if ((fl & 96) != 0) { float mk = floor(s / 31.0 + sd), hm = cyH(vec2(mk, sd * 191.0)); if (hm < 0.55) { vec2 q = vec2(x - (fract(hm * 41.0) - 0.5) * hw, (fract(s / 31.0 + sd) - 0.2 - 0.6 * fract(hm * 13.0)) * 31.0); float d = length(q); if (d < 0.5) { float iron = clamp((0.34 - d) / pw + 0.5, 0.0, 1.0), pat = 0.75 + 0.5 * near * step(0.5, fract(q.x * 9.0)) * step(0.5, fract(q.y * 9.0)); c = mix(c * (1.0 - 0.45 * clamp((0.47 - d) / pw + 0.5, 0.0, 1.0)), vec3(0.075, 0.07, 0.065) * pat, iron); shine += 0.12 * iron; } } } // (manholes)
           }
           for (int k = 0; k < 2; k++) { float e = hw - (k == 0 ? -x : x); // distance in from this edge
-            if ((fl & (k == 0 ? 32 : 64)) != 0) { if (e < 0.56) { vec3 n9; vec3 g = gT(${S('walk')}, p, n9, dx, dy) * vec3(0.21, 0.203, 0.188) * (0.72 + 0.5 * n2); float gi = clamp((0.46 - e) / pr.x + 0.5, 0.0, 1.0); g *= 1.0 - 0.5 * ln(fract(s / 3.0) * 3.0 - 1.5, 0.02, pr.y); g *= 0.5 + 0.5 * smoothstep(0.0, 0.2, e); c = mix(c * (1.0 - 0.4 * smoothstep(0.58, 0.46, e) * n2), g, gi); nr = mix(nr, n9, gi); c *= 1.0 - 0.6 * ln(e - 0.46, 0.03, pr.x); shine *= 1.0 - gi; } }
+            if ((fl & (k == 0 ? 32 : 64)) != 0) { if (e < 0.56) { vec3 n9; vec3 g = gT(${S('walk')}, p, n9, dx, dy) * vec3(0.21, 0.203, 0.188) * (0.86 + 0.22 * n2); float gi = clamp((0.46 - e) / pr.x + 0.5, 0.0, 1.0); g *= 1.0 - 0.5 * ln(fract(s / 3.0) * 3.0 - 1.5, 0.02, pr.y); g *= 0.5 + 0.5 * smoothstep(0.0, 0.2, e); c = mix(c * (1.0 - 0.4 * smoothstep(0.58, 0.46, e) * n2), g, gi); nr = mix(nr, n9, gi); c *= 1.0 - 0.6 * ln(e - 0.46, 0.03, pr.x); shine *= 1.0 - gi; } }
             else if (e < 0.7 && kind == 0) { vec3 n9; vec3 g = gT(${S('gravel')}, p, n9, dx, dy) * vec3(0.2, 0.18, 0.14); float q = smoothstep(0.42, 0.1, e + (n2 - 0.5) * 0.7 + (nr.b - 0.8) * 0.3); c = mix(c, g, q); nr = mix(nr, n9, q); } }
         } else { float cr = ln(gMac(p * 0.0125) - 0.5, 0.004 + pw * 0.02, 0.004 + pw * 0.02) * near; c *= 1.0 - 0.5 * cr * step(0.4, n3); if (kind == 5) { float o = smoothstep(0.62, 0.8, n2); c *= 1.0 - 0.3 * o; shine += o * 0.15; } }
         rg = nr.b - shine * 1.6;
@@ -91,15 +92,16 @@ export function streetMaterial(opt = {}) {
         float edge = full * (0.75 + 0.5 * gMac(r * vec2(0.31, 0.23)) + 0.25 * (lum - 1.0)), k = clamp((edge - d) / max(pr.x, 0.03) + 0.5, 0.0, 1.0); k = mix(k, clamp(edge * 2.0 / 0.762, 0.0, 1.0), smoothstep(0.25, 0.8, pr.x));
         vec3 leaf = vColor.rgb * mix(lum, 1.0, 0.35) * (0.7 + 0.45 * smoothstep(edge, 0.0, d)) * (0.85 + 0.3 * n1); c = mix(soil * (1.0 - 0.45 * smoothstep(0.38, 0.1, d)), leaf, k); nr = mix(n9, nr, k); rg = 0.8; }
       else { // concrete you walk on: slabs with tooled joints, each poured a little different, some cracked
-        c = gT(${S('walk')}, p, nr, dx, dy); c = mix(vec3(1.0), c, 0.75) * base; rg = nr.b; vec2 q = kind == 11 || kind == 6 ? p : r, qp = kind == 11 || kind == 6 ? pp : pr; float sl = kind == 9 ? 3.0 : kind == 6 ? 2.5 : 1.6;
-        vec2 id = floor(q / sl); if (kind != 11 && kind != 6) id.x = floor(q.x / sl + 0.31); float h = cyH(id + 3.0 + (kind == 6 ? 0.0 : sd * 71.0)); c *= (0.86 + 0.22 * h) * (0.84 + 0.32 * n2) * (0.9 + 0.2 * n3);
+        { vec4 T = cyTab[${S('walk')}]; c = gT(${S('walk')}, p, nr, dx, dy) / (textureLod(cyCol, vec3(p / T.w, ${S('walk')}.0), 5.0).rgb / T.rgb); c = mix(vec3(1.0), c, 0.55) * base * 1.12; } // (the photo's grain without its clouds)
+        rg = nr.b; vec2 q = kind == 11 || kind == 6 ? p : r, qp = kind == 11 || kind == 6 ? pp : pr; float sl = kind == 9 ? 3.0 : kind == 6 ? 2.5 : 1.6;
+        vec2 id = floor(q / sl); if (kind != 11 && kind != 6) id.x = floor(q.x / sl + 0.31); float h = cyH(id + 3.0 + (kind == 6 ? 0.0 : sd * 71.0)); c *= (0.94 + 0.09 * h) * (0.97 + 0.06 * n2) * (0.97 + 0.06 * n3) * (1.0 - 0.1 * smoothstep(0.62, 0.8, gMac(vWxP * 0.43)) * near);
         jo = ln(fract(q.y / sl + 0.5) * sl - 0.5 * sl, 0.022, qp.y); if (kind == 11 || kind == 6 || hw > 2.4) jo = max(jo, ln(fract(q.x / sl + 0.5) * sl - 0.5 * sl, 0.022, qp.x));
-        if (kind != 9 && h > 0.86) { float cl = (q.x - id.x * sl) * (h * 40.0 - 36.0) + (gMac(p * 0.05) - 0.5) * 1.6 - (q.y - id.y * sl - 0.8 * sl); jo = max(jo, 0.8 * ln(cl, 0.016, pw * 1.4)); }
-        c *= 1.0 - 0.62 * jo; if (kind == 8) c *= 1.0 - 0.3 * smoothstep(0.3, 0.0, min(r.x - 0.0, hw - r.x) + n2 * 0.25); if (kind == 9) c *= 0.8 + 0.3 * n1;
+        if (kind != 9 && h > 0.93) { float cl = (q.x - id.x * sl) * (h * 40.0 - 36.0) + (gMac(p * 0.05) - 0.5) * 1.6 - (q.y - id.y * sl - 0.8 * sl); jo = max(jo, 0.8 * ln(cl, 0.016, pw * 1.4)); }
+        c *= 1.0 - 0.62 * jo; if (kind == 9) c *= 0.9 + 0.14 * n1;
         if (kind == 12) { vec2 k = fract(r * 14.0) - 0.5; c = base * (0.75 + 0.5 * n2) * (1.0 + near * (0.35 * smoothstep(0.32, 0.2, length(k)) - 0.15)); } }
       gN = vec3(nr.r * 2.0 - 1.0, 0.0, nr.g * 2.0 - 1.0) * near * 0.9; gRough = 0.72 + rg * 0.4; diffuseColor.rgb = c; }`);
   };
-  m.customProgramCacheKey = () => 'street1';
+  m.customProgramCacheKey = () => 'street2';
   return m;
 }
 // paint on the road: worn through where the wheels cross it, chipped along its edges
