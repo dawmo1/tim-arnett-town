@@ -25,7 +25,6 @@ function clip(src, n, dst, k, lim, dir) {
 }
 const deg90 = (rad) => ((((rad * 180) / Math.PI) % 90) + 90) % 90; // (fractional degrees)
 const gap = (p, q) => { const d = Math.abs(p - q) % 90; return Math.min(d, 90 - d); };
-export const meshBoxes = (meshes, opt) => { const it = meshBoxesJob(meshes, opt); for (;;) { const r = it.next(); if (r.done) return r.value; } };
 // The same as a generator that yields now and then (landmarks.js spreads the work over frames); returns the boxes.
 // opt: { x, z, h, y (anchor, heading, base height), halls: [{x, z, w, d, rot, y, y1?}], roads: [[x0, z0, y0, x1, z1, y1, half width]],
 //   from (drive-through height), pitch, doors (door leaves left out: [cx, cz, half x, half z, height, base] in the model's

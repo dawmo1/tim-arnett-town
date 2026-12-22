@@ -66,7 +66,6 @@ export function floodLevel(now) {
 }
 let floodY = WATER_Y; // the water line now (main.js asks floodDepth)
 export const floodDepth = (x, z, y) => (floodY <= WATER_Y + 0.02 ? 0 : Math.max(0, floodY - (y ?? W.groundHeight(x, z))));
-export const floodTop = () => floodY;
 // on foot in flood water: wading (half speed at waist deep)
 export const wadeMul = (x, z, y) => { const d = floodDepth(x, z, y); return d < 0.25 ? 1 : Math.max(0.45, 1 - d * 0.5); };
 

@@ -260,4 +260,3 @@ export function updateHolidays(dt, c) {
     fwStep(dt);
   }
 }
-export const holidayNow = () => hol.now;

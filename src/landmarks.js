@@ -1143,7 +1143,5 @@ export function updateLandmarks(dt, tSec, focus, n) {
   }
 }
 export function bargeList() { return barges.filter((b) => b.x !== undefined).map((b) => ({ x: b.x - Math.sin(b.h) * -60, z: b.z - Math.cos(b.h) * -60, h: b.h, T: { len: 200, wid: 22, hgt: 6, mass: 2000 }, vx: 0, vz: 0, w: 0, y: WATER_Y })); }
-// The Channel Cat's position (for collisions / boarding later).
-export const channelCat = () => (ferry.g ? { x: ferry.x, z: ferry.z, h: ferry.h, T: { len: 14, wid: 4.6, hgt: 3.5, mass: 120 }, vx: 0, vz: 0, w: 0, y: WATER_Y } : null);
 // For tools/scan-models.mjs (the headless collision probe): the model list and the functions that place and solidify them.
 export const scanHooks = { MODELS, solidify, placeModel, BRIDGES, buildBridge, runGenJobs, genJobs, walkIns };

@@ -141,13 +141,6 @@ function sync(v, dt) {
   else if (!want && v.trailer) { const t = detach(v); if (t) addDropped(t, v); }
   if (v.trailer) { if (v.exploded) { detach(v); v.hooked = false; hooked.delete(v); return; } place(v, dt); hooked.add(v); } else hooked.delete(v);
 }
-// a hooked trailer's world points, for the collision with you on foot and with cars (main.js): 4 circles along it
-export function circlesOf(v) {
-  const t = v.trailer; if (!t) return null;
-  const H = hitchOf(v), out = [];
-  for (let k = 0; k < 5; k++) { const s = KING - 0.6 - k * (LEN - 1.2) / 4; out.push({ x: H.x - Math.sin(t.h) * (KING - s), z: H.z - Math.cos(t.h) * (KING - s), r: WID / 2 }); }
-  return out;
-}
 
 // ---------- dropped trailers ----------
 let dropN = 0;
@@ -194,11 +187,6 @@ export function useKey(v) {
 }
 // a trailer standing near (x, z): solid for cars and people (main.js asks)
 export function droppedNear(x, z, r) { return dropped.filter((d) => Math.abs(d.x - x) < r + LEN && Math.abs(d.z - z) < r + LEN); }
-export function droppedCircles(d) {
-  const out = [];
-  for (let k = 0; k < 5; k++) { const s = KING - 0.6 - k * (LEN - 1.2) / 4; out.push({ x: d.x + Math.sin(d.h) * s, z: d.z + Math.cos(d.h) * s, r: WID / 2 }); }
-  return out;
-}
 // dropped ones go once nobody's near (parked ones come back from their spot when you return)
 export function sweep(px, pz) {
   for (let i = dropped.length - 1; i >= 0; i--) {

@@ -225,7 +225,6 @@ export function storeMenu(name) {
   if (!rows.length) rows.push({ label: "You don't own a place yet", sub: 'Find one on the Dynasty Ate website, then come back to fit it out', tag: '' });
   ctx.openShop(storeName, rows, null, { sub: 'Delivered and fitted today · pick a place', close: 'Leave' });
 }
-export const customizing = () => !!live;
 // something bought for p from outside the room (the website): if you're standing in it, show it at once
 export function refresh(p) { const R = ctx?.room?.(); if (R?.own && !R.guest && R.prop?.id === p.id && !live) ctx.rebuild?.(); }
 

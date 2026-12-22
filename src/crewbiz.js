@@ -210,7 +210,7 @@ export const buy = (k, spot) => act(async () => {
     [P(k)]: { b: spot, t: TS(), u: Math.round(net.now()) - 30000 + DAY, sp: 0, s: 0, pt: TS(), h: 0 }, // (u: the rules give 2 min of slack)
     [`${W}crews/${id}/bk`]: bk - K.price, ...stamp('bn', k),
   });
-  boughtAt = Date.now();
+  boughtAt = Date.now(); C.logBk(`Bought the ${K.name}`, -K.price, id);
   return '';
 });
 // the leader shuts it down (nothing back)
@@ -235,7 +235,7 @@ export const payUpkeep = (k) => act(async () => {
   const r = mineOf(k), K = KINDS[k], now = net.now();
   const u = num(r.u) > now + 5000 ? num(r.u) + DAY : num(r.u) < now - 5000 ? Math.round(now) - 30000 + DAY : null;
   if (u === null) return 'Try again in a few seconds';
-  { const bk = await liveBank(); if (bk < K.upkeep) return `The treasury needs ${fmt(K.upkeep)}`; await up({ [P(k, 'u')]: u, [`${W}crews/${C.myId()}/bk`]: bk - K.upkeep, ...stamp('bu', k) }); }
+  { const bk = await liveBank(); if (bk < K.upkeep) return `The treasury needs ${fmt(K.upkeep)}`; await up({ [P(k, 'u')]: u, [`${W}crews/${C.myId()}/bk`]: bk - K.upkeep, ...stamp('bu', k) }); C.logBk(`Upkeep: ${K.name}`, -K.upkeep); }
   return '';
 });
 export const suppliesCost = (k) => { const r = mineOf(k); return r ? (KINDS[k].cap - num(r.sp)) * KINDS[k].supc : 0; };
@@ -250,7 +250,7 @@ export function suppliesBlock(k) {
 export const buySupplies = (k) => act(async () => {
   const bad = suppliesBlock(k); if (bad) return bad;
   const id = C.myId(), K = KINDS[k];
-  { const bk = await liveBank(id), c = suppliesCost(k); if (bk < c) return `The treasury needs ${fmt(c)}`; await up({ [P(k, 'sp')]: K.cap, [`${W}crews/${id}/bk`]: bk - c, ...stamp('bs', k) }); }
+  { const bk = await liveBank(id), c = suppliesCost(k); if (bk < c) return `The treasury needs ${fmt(c)}`; await up({ [P(k, 'sp')]: K.cap, [`${W}crews/${id}/bk`]: bk - c, ...stamp('bs', k) }); C.logBk(`Supplies: ${K.name}`, -c, id); }
   return '';
 });
 
@@ -331,6 +331,7 @@ async function finishShare(id, k, i, n, ok, tries = 6) {
   try {
     await up(o);
     if (ok) {
+      C.logBk(`Sold ${K.product}`, value(k, n), id);
       ctx.announce?.('DELIVERED', `${fmt(value(k, n))} of ${K.product} into the crew treasury`, '#7cf29a'); ctx.sound?.();
       reward(k, value(k, n) * BONUS.sell, 'Crew delivery'); helped(k);
     } else ctx.feed?.(`That ${K.what} of ${K.product} is lost`);
@@ -368,7 +369,7 @@ async function keepBooks(id, k) {
   // upkeep: paid when it's about to run out, if the treasury has it
   if (upkeepLeft(r) < 10 * 60000 && upkeepLeft(r) > 5000 && bank() >= K.upkeep) {
     const bk = await liveBank(id).catch(() => -1);
-    if (bk >= K.upkeep) await up({ [P2('u')]: num(r.u) + DAY, [`${W}crews/${id}/bk`]: bk - K.upkeep, ...stamp('bu', k) }).catch(() => {});
+    if (bk >= K.upkeep) await up({ [P2('u')]: num(r.u) + DAY, [`${W}crews/${id}/bk`]: bk - K.upkeep, ...stamp('bu', k) }).then(() => C.logBk(`Upkeep: ${K.name}`, -K.upkeep, id), () => {});
     return;
   }
   if (upkeepLeft(r) <= 0 && !warned[k + 'u']) { warned[k + 'u'] = 1; ctx.text?.('Crew', `The upkeep on your crew's ${K.name} wasn't paid. Production has stopped until it is (Crew app, Business).`); }
@@ -458,7 +459,7 @@ async function steal(them, k) {
   const x = Math.max(1, Math.floor(num(r.s) * RAID_CUT)), take = Math.floor(x * K.unit / 2);
   try {
     await up({ [`${W}cbiz/${them}/${k}/s`]: num(r.s) - x, [`${W}cbiz/${them}/${k}/rx`]: TS(), [`${W}crews/${id}/bk`]: (await liveBank(id)) + take, ...stamp('bx', `${them}/${k}`) });
-    raidPct = 0;
+    raidPct = 0; C.logBk('Raided a rival business', take, id);
     ctx.announce?.('RAID COMPLETE', `${x} units of ${K.product}: ${fmt(take)} into your crew's treasury`, '#43a047'); ctx.sound?.();
     reward(k, take * BONUS.raid, 'Raided a rival business');
   } catch (e) { console.warn('crew raid', e); }

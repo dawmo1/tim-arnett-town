@@ -522,4 +522,3 @@ function soldier(w, dt, me, P, inside) {
   }
 }
 const angle = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
-export const arsenalHeld = () => held;

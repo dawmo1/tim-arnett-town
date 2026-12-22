@@ -31,8 +31,6 @@ export const getDecal = (code, s) => parseDec(code)[s] || '';
 export function setDecal(code, s, val) { const o = parseDec(code); if (val) o[s] = val; else delete o[s]; return decCode(o); }
 // a clean copy for the save and the network (nothing but valid entries, at most 40 characters)
 export const cleanDec = (code) => decCode(parseDec(code));
-// the same code without the custom images (what an older save or another player can use)
-export const sharedDec = (code) => { const o = parseDec(code); for (const s in o) if (o[s][0] === 'U') delete o[s]; return decCode(o); };
 
 // ---------- drawing ----------
 const hex = (c) => '#' + (c >>> 0).toString(16).padStart(6, '0').slice(-6);

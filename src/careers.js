@@ -87,4 +87,3 @@ export function use() {
 export function blips() {
   return DEPOTS.map((d) => ({ x: (d.spot || d).x, z: (d.spot || d).z, type: 'career', name: `${JOBS[d.job]}: ${d.n}` }));
 }
-export const onShift = () => career;

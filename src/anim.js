@@ -66,12 +66,6 @@ export function update(dt) {
   return last;
 }
 export const current = () => last;
-// what to send: [code (sign = side), progress]
-export function netState() {
-  if (!last) return [0, 0];
-  const c = CODE.get(last.n) || 0;
-  return [c * (last.side < 0 ? -1 : 1), Math.round(last.k * 100) / 100];
-}
 // a remote player's two numbers back to an st.act (phone poses use their own flags)
 export function remoteAct(code, k) {
   const n = LIST[Math.abs(code | 0)];

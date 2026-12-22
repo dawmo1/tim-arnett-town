@@ -4,6 +4,7 @@
 // resets PATCH to 00, a patch adds 1; 1.0.00 = story mode). Add that entry first; it's copied into version.json.
 import { readFileSync, writeFileSync } from 'fs';
 import { execFileSync } from 'child_process';
+if (!process.argv.includes('--skip-health')) { try { execFileSync(process.execPath, [new URL('health.mjs', import.meta.url).pathname], { stdio: 'inherit' }); } catch { console.error('not stamped: fix the above first (or --skip-health)'); process.exit(1); } }
 const root = new URL('..', import.meta.url), b = new Date().toISOString().replace(/\D/g, '').slice(0, 12);
 const v = readFileSync(new URL('src/updates.js', root), 'utf8').match(/\{ v: '(\d+\.\d+\.\d\d)'/)?.[1];
 if (!v) { console.error('no version: the newest entry in src/updates.js needs v: \'0.x.yy\''); process.exit(1); }

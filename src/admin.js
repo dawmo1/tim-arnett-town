@@ -11,6 +11,7 @@ import * as crews from './crews.js';
 import * as snap from './snap.js'; // (snaps: reported Instasnap posts)
 import { applyEcon, odds, oddsRecord } from './econ.js';
 import { econCommands } from './adminecon.js';
+import { radarCommands } from './adminradar.js';
 import { musicCommands } from './adminmusic.js';
 import * as storms from './storms.js';
 import * as holidays from './holidays.js';
@@ -496,6 +497,7 @@ const CMDS = {
       ok(`Top ${rows.length} (balance <name> for one player's money moves)`);
     } catch (e) { err('Could not read the saves: ' + (/permission|index/i.test(e.code || e.message || '') ? 'refused (publish the new database rules: admins need to read the saves list)' : e.code || e.message)); }
   } },
+  ...radarCommands({ print, ok, err, C: { featTimes: (s) => C.featTimes(s) } }), // faults, radar, features, audio (src/adminradar.js)
   ...econCommands({ print, ok, err }), // odds, stock, econ (src/adminecon.js)
   ...musicCommands({ print, ok, err }), // tracks, trackdel, trackok: Spudify moderation (src/adminmusic.js)
   crews: { a: 1, use: '[part of a name]', help: 'List crews: tag, name, members, id', run(a) {

@@ -61,7 +61,6 @@ export function skidMark(key, x, y, z, w = 0.24, k = 1) {
   SK.i = (SK.i + 1) % cap; SK.dirty = true;
   L.x = x; L.y = y; L.z = z; L.t = t; L.k = k;
 }
-export function clearMarks() { if (!SK.mesh) return; SK.born.fill(-1e6); SK.dirty = true; SK.last.clear(); }
 
 // ---------- puffs: smoke, dust, spray, exhaust ----------
 const PF = { mesh: null, n: 520, list: [], free: [], alpha: null, col: null, m: new THREE.Matrix4(), q: new THREE.Quaternion(), s: new THREE.Vector3(), p: new THREE.Vector3() };

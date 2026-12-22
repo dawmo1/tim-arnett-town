@@ -130,4 +130,3 @@ export function updateSpotlights(dt, t, suspects) {
     b.cone.visible = b.disc.visible = true;
   }
 }
-export function clearChase() { for (const b of beams.values()) scene?.remove(b.cone, b.disc); beams.clear(); }
