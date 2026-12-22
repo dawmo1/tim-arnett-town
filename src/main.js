@@ -12,6 +12,7 @@ import { initWalkers, updateWalkers, walkers, panicNear, spawnFleeing, scare, pr
 import { joinTraffic } from './traffic.js';
 import { GANGS } from './gangs.js';
 import { initEmergency, updateEmergency, reportDown } from './emergency.js';
+import { rhythmStore } from './rhythmsite.js';
 import { initLandmarks, updateLandmarks, doors, closedCrossings, trainCars, bargeList, setModelState } from './landmarks.js';
 import { initBridgeLights, updateBridgeLights } from './bridgelights.js';
 import { updateSoundscape, updateFeet, engineKind } from './soundscape.js';
@@ -682,7 +683,7 @@ function storeList(all) {
     const type = STORE_TYPE[s.kind];
     // minimap: gun stores, garages and the casino from anywhere, robbable stores within 400 m (more would pile up on its edge),
     // clothes and bars only within 150 m; dimmed while the till is empty
-    if (type && (all || s.kind === 'guns' || s.kind === 'body' || s.kind === 'casino' || s.kind === 'furniture' || Math.hypot(s.x - me.x, s.z - me.z) < (s.kind === 'rob' ? 400 : 150))) out.push({ x: s.x, z: s.z, type, name: s.kind === 'casino' ? 'The Arnett Belle casino' : s.name, dim: s.cooldown > 0 });
+    if (type && (all || s.kind === 'guns' || s.kind === 'body' || s.kind === 'casino' || s.kind === 'furniture' || Math.hypot(s.x - me.x, s.z - me.z) < (s.kind === 'rob' ? 400 : 150))) out.push({ x: s.x, z: s.z, type, name: s.name === 'The Arnett Belle' ? 'The Arnett Belle casino' : s.name, dim: s.cooldown > 0 });
   }
   // the casinos only join the store list once their building streams in (the Arnett Belle with the riverfront tile, the
   // Isle Casino with its landmark), so from across town their icons were missing: a fixed spot until the real one exists
@@ -4223,7 +4224,7 @@ function updateRobbery(dt) {
     st.progress = 0; st.cooldown = casino ? 900 : 300; st.alarm = false; R.held = false; R.eRob = false;
     addCash(take, `robbed ${st.name}`);
     R.clerkAct = { at: performance.now(), seq: [['give', 0.7]] }; anim.play('take', 0.6, { lock: false, prop: 'moneybag' }); // the bag comes over the counter
-    if (casino) { goalDone('casino'); market.event('casino'); } else { eco.robbed++; checkCountGoals(); }
+    if (casino) { goalDone('casino'); if (!st.layout) market.event('casino'); } else { eco.robbed++; checkCountGoals(); }
     ui.announce(casino ? 'CASINO ROBBED' : 'STORE ROBBED', `${st.name} · +$${take.toLocaleString('en-US')}`, '#8fe38a');
     fx.soundCash();
   }
@@ -4232,6 +4233,7 @@ function updateRobbery(dt) {
 // Shops you walk (or drive) into with E. Returns true if a shop opened.
 function storeAt(x, z, r) { const c = !me.veh && cartNear(x, z, 3.5); return c ? { kind: 'food', name: 'Hot dog cart', x: c.x, z: c.z } : storeNear(x, z, r); }
 function enterRoom(st) {
+  if (st.load && !interior.LAYOUTS[st.layout]) { st.load().then(() => enterRoom(st), () => ui.flashPrompt('The doors are stuck. Try again')); return; } // (a casino floor whose code loads with its building)
   fadeEl.style.opacity = '1'; fx.soundRoomDoor(true);
   setTimeout(() => {
     if (me.dead || respawning || me.busted) { fadeEl.style.opacity = '0'; return; } // (died or got busted on the doorstep: the body stays where it fell)
@@ -5401,6 +5403,7 @@ story.rage.initRage({ me: () => me, say: (t) => say(me, t, 2.5), fade: (on) => {
     blastProps(me.x, me.y, me.z, r * 0.6);
   } });
 initBridgeLights(scene); // the I-74 and Centennial arches' glow at night (src/bridgelights.js)
+if (!STORY) stores.push(rhythmStore()); // the Rhythm Ditty Casino Resort on Elmore Ave: always on the list (its building: rhythmsite.js; story mode: just scenery)
 initLandmarks(scene, {
   onCasino: (door, face) => { const st = { name: 'The Arnett Belle', kind: 'casino', x: door.x, z: door.z, face, cooldown: 0, progress: 0 }; stores.push(st); return st; },
   addHeli: (x, y, z) => { const v = makeVehicle('heli-roof', V.HELI, 0x263238, { x, z, h: 0 }); v.y = y; v.keep = true; scene.add(v.mesh); vehicles.push(v); vehById.set(v.id, v); },

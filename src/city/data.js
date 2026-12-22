@@ -10,6 +10,7 @@ export const C = { lawn: 0, water: 1, park: 2, wood: 3, parking: 4, paved: 5, in
 
 import { houseDataNear } from './houses.js';
 import { loadRegionsNear, onRegion, nameFor, loaded as regionsLoaded } from '../regions/index.js';
+import { repaint } from './repaint.js';
 export const D = { index: null, roads: null, overview: null, coarse: null };
 const base = new URL('../../data/', import.meta.url);
 const getJSON = async (p) => { const r = await fetch(new URL(p, base)); if (!r.ok) throw new Error(`${p}: ${r.status}`); return r.json(); };
@@ -61,6 +62,7 @@ export function fetchTile(tx, tz) {
   const ox = tx * TILE, oz = tz * TILE;
   const p = Promise.all([rawTile(key), lotsReady(ox + TILE / 2, oz + TILE / 2), loadRegionsNear(ox + TILE / 2, oz + TILE / 2), houseDataNear(ox + TILE / 2, oz + TILE / 2)]).then(([j]) => {
     const t = { key, tx, tz, ox, oz, h: decodeHeights(j), c: decodeClasses(j), b: regionNames(clearLots(j.b, ox, oz), ox, oz), t: clearTrees(j.t, ox, oz), k: j.k, e: j.e.filter((id) => G.edges[id]), p: j.p || {}, l: j.l || {}, a: j.a || {}, used: performance.now() };
+    if (regionsLoaded.length) repaint(t, TILE, (x, z) => { const q = nearestEdge(x, z, 14, (e) => !(e.flags & 1)); return q ? q.d - (q.e.width || 6) / 2 : 99; });
     tiles.set(key, t); pending.delete(key);
     return t;
   }).catch((e) => { pending.delete(key); throw e; });

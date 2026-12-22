@@ -45,6 +45,9 @@ const sign = (g, text, w, h, x, y, z, ry, bg, fg) => {
   let px = H * 0.66; const F = (n) => `900 ${n}px "Barlow Condensed", "Arial Narrow", Arial, sans-serif`; q.font = F(px); const m = q.measureText(text).width; if (m > 700) q.font = F((px = (px * 700) / m)); q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillStyle = 'rgba(0,0,0,.5)'; q.fillText(text, 384 + px * 0.05, H / 2 + px * 0.09); q.fillStyle = fg; q.fillText(text, 384, H / 2 + px * 0.04);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t })); o.position.set(x, y, z); o.rotation.y = ry; g.add(o); return o;
 };
+// casino floors with a layout of their own (store.layout), filled by their modules (casinorhythm.js): the whole room as a generator like roomSteps, given what it needs from here
+export const LAYOUTS = {};
+const KIT = { scene: null, prize: 15, shared, neon, sign, makeBox, addBoxes, makeCharacter, placeCharacter, randomLook, buildCarMesh, needType, mergeStatic };
 const SIZES = { casino: [40, 30], cologne: [14, 12], rob: [16, 12], barber: [9.6, 9], tattoo: [9.6, 9] }; // (cologne: Eau Bro, story mode's cologne shop at SouthPark Mall)
 // shared materials (cached so building and removing shops doesn't leak them)
 const basics = new Map(), basic = (c) => basics.get(c) || basics.set(c, new THREE.MeshBasicMaterial({ color: c })).get(c);
@@ -102,6 +105,7 @@ function shared() {
 // it's worked out from the clock)
 let jpT = 0;
 export function animateCasino(R, dt) {
+  R?.tick?.(dt); // (a layout's own show)
   const sh = S; if (!sh) return;
   const t = performance.now() / 1000;
   sh.led2?.color.setHSL((t * 0.04) % 1, 1, 0.55);
@@ -265,6 +269,7 @@ function restDoor(I, x, z) { I.at(x, z, Math.PI, () => { I.box(0, 1.05, 0.02, 0.
 function buildRoom(...a) { const it = roomSteps(...a); for (;;) { const r = it.next(); if (r.done) return r.value; } }
 // In steps, so the shops you drive past are put together over many frames (updateRoom: `job`) instead of in one long one.
 function* roomSteps(store, x, y, z, rot, under, bare) {
+  const st = store; if (st.layout && LAYOUTS[st.layout]) { KIT.scene = scene; return yield* LAYOUTS[st.layout](store, x, y, z, rot, under, bare, KIT); }
   const kind = store.kind, [w, d] = store.w ? [store.w, store.d] : store.size || SIZES[kind]; // (size: a business room, biz.js)
   const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rot; g.visible = false; scene.add(g); // (shown once it's finished)
   const cs = Math.cos(rot), sn = Math.sin(rot), wx = (lx, lz) => x + lx * cs + lz * sn, wz = (lx, lz) => z - lx * sn + lz * cs;

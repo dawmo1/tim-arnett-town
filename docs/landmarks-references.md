@@ -160,3 +160,22 @@ with aisles between them. [G] = guess where no source shows the room.
   https://greatriverroad-illinois.org/Black-Hawk-State-Historic-Site-and-Hauberg-Indian-Museum · https://wpamurals.org/rockisld.html
 - **Riverdale High School** (Port Byron): not built. It is outside the map's region bounds (game ~25720, -10370; see
   docs/regions/port-byron.md) and has no exterior model yet.
+
+## Rhythm City Casino Resort (in the game: the Rhythm Ditty Casino Resort)
+
+7077 Elmore Avenue, Davenport, by I-80; opened 16 June 2016. Six-storey, 106-room hotel, ~900 slots, ~30 tables, a
+1,500-seat event centre, three restaurants. Built as `assets/src/rhythm.py` (the building and the roadside sign),
+`src/rhythmsite.js` (lights, the doors), `src/regions/rhythm-ditty.js` (lawns, lots, planting), `src/casinorhythm.js`
+(the floor).
+
+- Outline, drives and lot aisles: OSM. Massing from photographs: a leaf-shaped white porte-cochere with an LED lip, a
+  white hotel with a waving, LED-edged roof, a navy fin wall with rainbow tubes, a rounded corner of layered wave panels
+  over a tan base, pale big boxes behind.
+- Design idea "river rhythm": flowing roof lines for the river, music inside: a bold wavy carpet, a feature bar shaped
+  like a grand piano, wood repeated through the room, an uplit rippling ceiling, blown-glass drops, a high limit room
+  behind a rounded wooden portal, a lounge stage (Cuningham; EXP; Casino Style).
+- Ours [G]: the plan of the floor, the piano keyboard round the bar, the prize car on a record, the video board's slides,
+  the lettering and the name.
+  https://cuningham.com/portfolio/rhythm-city-casino-resort · https://exp.com/experience/rhythm-city-casino ·
+  https://casinostylemagazine.com/?p=579 · https://en.wikipedia.org/wiki/Rhythm_City_Casino_Resort ·
+  https://www.wvik.org (13 and 16 June 2016) · https://irgc.iowa.gov

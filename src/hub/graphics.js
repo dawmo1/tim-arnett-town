@@ -13,6 +13,7 @@ import { makeCharacter, randomLook, disposeCharacter, setProp } from '../charact
 import { setReach } from '../people/folk.js';
 import { walkers } from '../npc.js';
 import { landmarkMats } from '../landmarks.js';
+import { rhythmMats } from '../rhythmsite.js';
 import * as interior from '../interiors.js';
 import { sky as weather, view as fogView } from '../daynight.js';
 import { buildCarMesh, freeCarMesh, setCarQuality, carWarmMats, carTypeCount, sweepCarTemplates } from '../carmodel.js';
@@ -308,7 +309,7 @@ export function prewarmShaders() {
   geo4.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(nv * 4).fill(1), 4));
   // (also the built-on-demand places: the walk-in shops and the casino, the bank's front, hall and vault, the casino's
   // back of house and the Arsenal base: each compiled its materials as you first walked up to it)
-  const built = [...warmSurf(), ...warmPartMats(), ...interior.warmMats(), ...shopMats(), ...bankMats(), ...Object.values(bankHallMats()), ...casinoBackMats(), ...arsenalMats(), ...chase.warmMats(), police.spikeMaterial(), ...trailer.warmMats(), ...lockdam.warmMats(), ...storms.warmMats(), ...holidays.warmMats(), ...(STORY ? [] : act.warmMats())];
+  const built = [...warmSurf(), ...warmPartMats(), ...interior.warmMats(), ...rhythmMats(), ...shopMats(), ...bankMats(), ...Object.values(bankHallMats()), ...casinoBackMats(), ...arsenalMats(), ...chase.warmMats(), police.spikeMaterial(), ...trailer.warmMats(), ...lockdam.warmMats(), ...storms.warmMats(), ...holidays.warmMats(), ...(STORY ? [] : act.warmMats())];
   // castShadow: the shadow pass's own depth programs (one per side, alpha test, skinning, instancing) come from it too
   const seen = new Set();
   for (const m of [...landmarkMats(), ...fx.warmMats(), ...carWarmMats(), ...Object.values(cityMats), ...built]) {

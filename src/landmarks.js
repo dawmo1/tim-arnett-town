@@ -13,6 +13,7 @@ import { G, D, pointOnEdge, terrainHeight, railY, WATER_Y, lots, edgesNear, setW
 import { addBoxes, removeBoxes, makeBox } from './city/collide.js';
 import { hideGates } from './lockdam.js';
 import { mat } from './character.js';
+import { RHYTHM_MODELS, updateRhythm } from './rhythmsite.js';
 import { textTexture } from './util.js';
 import { WX } from './city/mats.js';
 import { loadLazy, dropLazy } from './assets.js';
@@ -210,6 +211,7 @@ MODELS.push(
   RINT('lodge', 400, 6560, null, 220),
 );
 const LOAD = 700, DROP = 900;
+MODELS.push(...RHYTHM_MODELS); // the Rhythm Ditty Casino Resort on Elmore Ave (rhythmsite.js)
 for (const L of MODELS) for (const [x, z, hw, hd] of L.clear) lots.extra.push({ x, z, fx: 0, fz: 1, hw, hd });
 let LM = null; // the four shared landmark materials, swapped in by name
 // Weathering on the landmarks' painted walls (graphics pass, 2026-12-19): flat vertex colours get faint rain streaks
@@ -1120,7 +1122,7 @@ export function updateLandmarks(dt, tSec, focus, n) {
   if (ferris) { ferris.rotation.z += dt * 0.12; for (const c of ferris.children) if (c.userData.gondola) c.rotation.z = -ferris.rotation.z; }
   if (fountain) { fountain.scale.y = 0.85 + Math.sin(tSec * 2.1) * 0.15; }
   if (casino.wheel) casino.wheel.rotation.z += dt * 0.6;
-  updateCasino(dt, tSec, n);
+  updateCasino(dt, tSec, n); updateRhythm(tSec, focus, n);
   settleCasino(focus);
   updateFerry(tSec, focus);
   // barges
