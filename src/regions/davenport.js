@@ -215,9 +215,9 @@ export default {
     { id: 'dav-northpark', name: 'NorthPark Tower', unit: 'Penthouse', addr: '100 East Kimberly Road', town: 'Davenport', tier: 'pent', price: 2250000, slots: 10, x: 477.4, z: -4158.4, h: 1.57, car: [470.5, -4158.4, 0], floors: 10 }, // (Phase 5 2026-12-20: the 10-storey glass tower; door on its west wall, the pad in its lot)
     { id: 'dav-highpoint', addr: '6358 High Point Court', town: 'Davenport', tier: 'high', price: 145000, slots: 6, x: -3226.2, z: -7027.8, h: -2.53, car: [-3222.8, -7022.9, 0.61], floors: 2 },    // hangars at Davenport Municipal Airport (property.js tier 'hangar'): the three box hangars east of the FBO terminal
     // (OSM ways 37970513-15), doors facing south onto their apron; car = the apron spot aircraft are stored from / roll out to
-    { id: 'dvn-hangar-a', name: 'Davenport Municipal Hangar A', addr: 'Davenport Municipal Airport', town: 'Davenport', tier: 'hangar', price: 150000, slots: 1, x: -496.3, z: -9566.6, h: 3.14, car: [-496.3, -9545, 0], floors: 1 },
-    { id: 'dvn-hangar-b', name: 'Davenport Municipal Hangar B', addr: 'Davenport Municipal Airport', town: 'Davenport', tier: 'hangar', price: 185000, slots: 2, x: -452, z: -9567.4, h: 3.14, car: [-452, -9543, 0], floors: 1 },
-    { id: 'dvn-hangar-c', name: 'Davenport Municipal Hangar C', addr: 'Davenport Municipal Airport', town: 'Davenport', tier: 'hangar', price: 160000, slots: 1, x: -340, z: -9568.8, h: 3.14, car: [-340, -9545, 0], floors: 1 },
+    { id: 'dvn-hangar-a', name: 'Davenport Municipal Hangar A', addr: 'Davenport Municipal Airport', town: 'Davenport', tier: 'hangar', price: 150000, slots: 1, x: -508.2, z: -9567.7, h: 3.14, car: [-496.3, -9545, 0], floors: 1 },
+    { id: 'dvn-hangar-b', name: 'Davenport Municipal Hangar B', addr: 'Davenport Municipal Airport', town: 'Davenport', tier: 'hangar', price: 185000, slots: 2, x: -466.7, z: -9568.5, h: 3.14, car: [-452, -9543, 0], floors: 1 },
+    { id: 'dvn-hangar-c', name: 'Davenport Municipal Hangar C', addr: 'Davenport Municipal Airport', town: 'Davenport', tier: 'hangar', price: 160000, slots: 1, x: -328.3, z: -9569.8, h: 3.14, car: [-340, -9545, 0], floors: 1 },
   ],
   notes: 'Research and sources: docs/regions/davenport.md. Palmer College and Central High sit inside the downtown box '
     + '(davenport-downtown). Bettendorf-side businesses in this box are left to bettendorf.js.',

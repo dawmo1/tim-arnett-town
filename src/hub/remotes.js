@@ -186,7 +186,7 @@ export function updateRemotes(dt) {
       r.ch.g.visible = true;
       // (bit 256: aiming out of the vehicle, s[19] the aim's yaw from the nose, s[18] its pitch)
       const sa = (s[17] | 0) & 256 ? { seatAim: { yaw: +s[19] || 0, pitch: +s[18] || 0 }, weapon: 'gun', wmodel: WEAPONS[r.weapon]?.model ?? null } : {};
-      if (seat === 1 && vo.T.tank) { if ((s[17] | 0) & 256) { vo.mgY = +s[19] || 0; vo.mgP = (+s[18] || 0) / 57; } const sp = seatPos(vo, 1); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animR(r, dt, { sit: true, weapon: 'none' }); } // (on the roof gun)
+      if (seat === 1 && vo.T.tank) { if ((s[17] | 0) & 256) { vo.mgY = +s[19] || 0; vo.mgP = (+s[18] || 0) / 57; } const sp = seatPos(vo, 1); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h + (vo.mgY || 0), 0); animR(r, dt, { sit: true, weapon: 'none' }); } // (on the roof gun)
       else if (seat > 0 && rideOf(vo)) { animR(r, dt, Object.assign(ride(r.ch, vo, dt, seat), { weapon: wk }, sa)); rideHands(r.ch, vo, seat, !!sa.seatAim); }
       else if (seat > 0) { const sp = seatPos(vo, seat); r.ch.g.position.set(sp.x, sp.y, sp.z); r.ch.g.rotation.set(0, vo.h, 0); animR(r, dt, { sit: true, weapon: wk, ...sa }); }
       else if (vo.T.ebike) { animR(r, dt, { ...ebikes.rideEbike(r.ch, vo, dt, !!vo.netPedal), weapon: wk }); ebikes.afterRide(r.ch); }

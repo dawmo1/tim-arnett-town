@@ -130,16 +130,15 @@ export function tankMesh() {
 // The tank's crew seats (Dain, 2026-12-18: "multiple people can get in a tank ... passengers in tanks can control
 // different weapons like a mini turret"): seat 1 is the commander's hatch on the turret roof with a heavy machine gun
 // on a ring mount (it swings on its own, wherever that player's camera looks: tankMG), seat 2 rides on the back deck
-// (and can shoot their own gun from there like any passenger). Both sit on the hull, not the turret, so they don't
-// swing round with the main gun; the hatch is near the turret's pivot, so it stays on the roof. Placed from the
-// turret's own box so they fit the GLB (or the plain fallback).
+// (and can shoot their own gun from there like any passenger). The mount stands on the
+// model's own cupola and turns with the turret (2026-12-23: it was bolted to the hull half off the hatch, so it hung in
+// the air); the gun runs round the ring on its own, and the gunner's seat goes with the turret.
 const mgMat = new THREE.MeshStandardMaterial({ color: 0x23251f, roughness: 0.55, metalness: 0.6 });
 function roofGun(body, U, parts) {
   body.updateMatrixWorld(true);
   const bx = U.turret ? new THREE.Box3().setFromObject(U.turret) : new THREE.Box3(new THREE.Vector3(-1.6, 1.86, -2), new THREE.Vector3(1.6, 2.7, 2.4));
   if (!Number.isFinite(bx.max.y) || bx.max.y < 1) bx.set(new THREE.Vector3(-1.6, 1.86, -2), new THREE.Vector3(1.6, 2.7, 2.4));
-  const pz = U.turret ? U.turret.getWorldPosition(new THREE.Vector3()).z : -0.2;
-  const hx = Math.min(0.62, bx.max.x - 0.5), hz = pz - 0.45; // (the hatch: left of the pivot, a little back)
+  const hx = Math.min(0.75, bx.max.x - 0.5), hz = -0.55; // (the cupola's middle: military.py turret())
   // the roof's real height at the hatch (the turret's box also holds the gun and any aerials): a ray down onto its own
   // meshes, not the gun's
   let top = Math.min(bx.max.y, 3.2);
@@ -149,13 +148,13 @@ function roofGun(body, U, parts) {
     const h = rc.intersectObjects(meshes, false)[0];
     if (h && h.point.y > 1) top = h.point.y;
   }
-  parts.seats = { P: new THREE.Vector3(hx, top + 0.18, hz), RL: new THREE.Vector3(-0.85, bx.min.y + 0.55, Math.max(-3.4, bx.min.z - 0.7)) };
+  parts.seats = { P: new THREE.Vector3(hx, top + 0.1, hz), RL: new THREE.Vector3(-0.85, bx.min.y + 0.55, Math.max(-3.4, bx.min.z - 0.7)) };
   // the mount: a ring on the roof, a post, and the gun on a pivot (yaw on the pivot, pitch on the cradle)
   const add = (p, sx, sy, sz, x, y, z) => { const m = new THREE.Mesh(BOX, mgMat); m.scale.set(sx, sy, sz); m.position.set(x, y, z); m.castShadow = true; p.add(m); return m; };
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.05, 6, 18), mgMat); ring.rotation.x = Math.PI / 2; ring.position.set(hx, top + 0.04, hz); body.add(ring);
-  const pivot = new THREE.Group(); pivot.position.set(hx, top + 0.05, hz + 0.55); body.add(pivot);
-  add(pivot, 0.09, 0.42, 0.09, 0, 0.21, 0);
-  const cradle = new THREE.Group(); cradle.position.set(0, 0.46, 0); pivot.add(cradle);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.37, 0.035, 8, 28), mgMat); ring.rotation.x = Math.PI / 2; ring.position.set(hx, top - 0.02, hz); body.add(ring);
+  const pivot = new THREE.Group(); pivot.position.set(hx, top, hz); body.add(pivot);
+  add(pivot, 0.2, 0.06, 0.14, 0, 0.0, 0.38); add(pivot, 0.08, 0.36, 0.08, 0, 0.18, 0.38); // (its foot clamps the ring's front)
+  const cradle = new THREE.Group(); cradle.position.set(0, 0.42, 0.38); pivot.add(cradle);
   add(cradle, 0.16, 0.18, 0.62, 0, 0, 0.02); // receiver
   add(cradle, 0.06, 0.06, 0.95, 0, 0.02, 0.78); // barrel
   add(cradle, 0.1, 0.1, 0.2, 0, 0.02, 1.2); // flash hider
@@ -164,6 +163,7 @@ function roofGun(body, U, parts) {
   add(cradle, 0.04, 0.1, 0.2, 0, -0.03, -0.38); // spade grips
   const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.02, 1.32); cradle.add(muzzle);
   U.mg = { pivot, cradle, muzzle };
+  if (U.turret) { body.updateMatrixWorld(true); U.turret.attach(ring); U.turret.attach(pivot); const t = body.worldToLocal(U.turret.getWorldPosition(new THREE.Vector3())); U.mg.seat = { p: parts.seats.P, x: hx - t.x, z: hz - t.z, tx: t.x, tz: t.z }; }
 }
 const flameMat = new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.85, depthWrite: false });
 
@@ -229,7 +229,7 @@ export function milVisual(v, body, dt) {
   if (v.T.tank) {
     const T = U.tank;
     if (T.turret) T.turret.rotation.y = v.tY || 0;
-    if (T.mg) { T.mg.pivot.rotation.y = v.mgY || 0; T.mg.cradle.rotation.x = -(v.mgP || 0); if (v.mgFire > 0) { v.mgFire -= dt; if (v !== ctx.myVeh() || ctx.mySeat() !== 1) remoteMG(v, dt); } }
+    if (T.mg) { T.mg.pivot.rotation.y = (v.mgY || 0) - (T.mg.seat ? v.tY || 0 : 0); if (T.mg.seat) { const q = T.mg.seat, c = Math.cos(v.tY || 0), n = Math.sin(v.tY || 0); q.p.x = q.tx + q.x * c + q.z * n; q.p.z = q.tz - q.x * n + q.z * c; } T.mg.cradle.rotation.x = -(v.mgP || 0); if (v.mgFire > 0) { v.mgFire -= dt; if (v !== ctx.myVeh() || ctx.mySeat() !== 1) remoteMG(v, dt); } }
     T.recoil = Math.max(0, T.recoil - dt * 2.2);
     if (T.gun) { T.gun.rotation.x = -(v.tP || 0); T.gun.position.z = (T.gun.userData.z0 ?? (T.gun.userData.z0 = T.gun.position.z)) - T.recoil * 0.45; }
     // the belts move with the ground under them (a pivot turn runs them opposite ways)
@@ -293,7 +293,7 @@ function mgMuzzle(v) {
 // point the gun (hull-relative yaw, pitch up +) at a world target point, a little at a time
 export function aimMG(v, tx, ty, tz, dt) {
   const M = v.mesh.userData.tank?.mg; if (!M) return;
-  const p = M.pivot.getWorldPosition(_g), dx = tx - p.x, dy = ty - p.y - 0.46, dz = tz - p.z;
+  const p = M.pivot.getWorldPosition(_g), dx = tx - p.x, dy = ty - p.y - 0.42, dz = tz - p.z;
   const yaw = angDiff(v.h, Math.atan2(dx, dz)), pitch = clamp(Math.atan2(dy, Math.hypot(dx, dz)), -0.35, 0.9);
   // (Dain 2026-12-19: "make aim for passengers in tanks better": it swung at 4 rad/s and lagged well behind the
   // crosshair, and the rounds went down the barrel, not at the crosshair) a quick, eased swing, and the aim point kept

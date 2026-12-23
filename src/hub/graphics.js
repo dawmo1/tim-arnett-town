@@ -17,7 +17,7 @@ import { landmarkMats } from '../landmarks.js';
 import { rhythmMats } from '../rhythmsite.js';
 import * as interior from '../interiors.js';
 import { sky as weather, view as fogView } from '../daynight.js';
-import { buildCarMesh, freeCarMesh, setCarQuality, carWarmMats, carTypeCount, sweepCarTemplates } from '../carmodel.js';
+import { buildCarMesh, crashedCar, freeCarMesh, setCarQuality, carWarmMats, carTypeCount, sweepCarTemplates } from '../carmodel.js';
 import { setOccupantBudget } from '../occupants.js';
 import { setLightQuality } from '../carlights.js';
 import { setGunDetail } from '../character.js';
@@ -372,6 +372,7 @@ export function prewarmShaders() {
 export function prewarmCars() {
   const g = new THREE.Group();
   for (let i = 0; i < carTypeCount(); i++) for (const dirt of [0, 3]) { const m = buildCarMesh(i, 0x808080, { dirt, warm: true }); if (m) g.add(m); }
+  { const m = crashedCar(0); if (m) g.add(m); }
   warmUp(g, () => { for (const m of g.children) freeCarMesh(m); sweepCarTemplates(); }); // (warm: the merged templates of types no car on the street uses go again: review PRF-05)
 }
 // Puts a group at the camera for one draw: compiled first in the background (three.js compileAsync, aimed at the

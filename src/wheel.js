@@ -9,7 +9,7 @@
 //    radio (in a vehicle: next station) and your body armor
 // Selecting: move the mouse (pointer locked) or hover (unlocked), the right stick on a controller, arrows step round
 // (the extra cards come after the slices), click / Enter picks, letting go of the wheel key equips. main.js owns the
-// keys, the quick tap (last weapon) and the slow motion while it's up.
+// keys, the quick tap (last weapon) and the slower walk while it's up.
 import { gunPic } from './weaponthumbs.js';
 import * as drugs from './drugs.js';
 

@@ -7,6 +7,7 @@ import { applyMods, modsOf, newMods, horn, plateOk, cleanPlate, FINISHES, RIMS, 
 import { eco, spend, addCash } from './economy.js';
 import { priceOf, deliveryOf, sellValue, streetValue, trackerPrice, repairPrice, claimFee, STREET_COOLDOWN } from './carshop.js';
 import { hangarSpot } from './planes.js';
+import { censor, hateName } from './chatfilter.js';
 import { DESIGNS, SLOTS, decalsOk, getDecal, setDecal, cleanDec, priceOf as decalPrice, IMAGE_PRICE, importImage, pruneImages, imageIds, slotOk } from './decals.js';
 import { takesNitro } from './nitro.js';
 import * as W from './world.js';
@@ -114,7 +115,21 @@ export function waitNote(i) {
   const c = store.cars[i]; if (!c) return '';
   return pending && pending.i === i ? `Your ${c.name} is waiting ${pendingText(pending)}. Follow the GPS.` : `Your ${c.name} is on the way. Follow the GPS.`;
 }
-export const cars = () => store.cars.map((c, i) => ({ i, name: c.name, ti: c.ti, color: c.color, selected: i === store.sel, where: c.where || '', dead: !!c.dead, out: isOut(i), driving: isOut(i) && live === ctx?.myVeh?.(), place: whereText(c, i), value: sellValue(c), fee: claimFee(c.ti), by: (c.dead && c.by) || '', byName: (c.dead && c.bn) || '', kind: deliveryOf(c.ti), hangar: inHangar(c), mods: c.mods }));
+// your own name for a car (Dain 2026-12-23): it takes the place of the model's name in the record, which the save already
+// has room for; the car market and trades go by the model again. '' = back to the model's name. Returns why not, or ''.
+export const NAME_MAX = 20;
+const custom = (c) => !!(c && c.name && TYPES[c.ti] && c.name !== TYPES[c.ti].name);
+export function rename(i, text) {
+  const c = store.cars[i]; if (!c) return "That car isn't in your garage";
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+  if (t.length > NAME_MAX) return `${NAME_MAX} characters at most`;
+  if (/[^A-Za-z0-9 '.!?#-]/.test(t)) return 'Letters, numbers and simple punctuation only';
+  if (t && (censor(t) !== t || hateName(t))) return "That name isn't allowed";
+  c.name = t || TYPES[c.ti].name;
+  if (live && live.personal === i) live.nick = custom(c) ? c.name : '';
+  save(); return '';
+}
+export const cars = () => store.cars.map((c, i) => ({ i, name: c.name, ti: c.ti, color: c.color, selected: i === store.sel, where: c.where || '', dead: !!c.dead, out: isOut(i), driving: isOut(i) && live === ctx?.myVeh?.(), place: (custom(c) ? TYPES[c.ti].name + ' · ' : '') + whereText(c, i), named: custom(c), value: sellValue(c), fee: claimFee(c.ti), by: (c.dead && c.by) || '', byName: (c.dead && c.bn) || '', kind: deliveryOf(c.ti), hangar: inHangar(c), mods: c.mods }));
 // add a vehicle to the garage (dealership websites): TYPES index, 'Sports car' or 'SPORTS'. Returns its slot, or -1 when full.
 export function addCar(type, color = 0xc62828, opt = {}) {
   const ti = typeof type === 'number' ? type : V[String(type).toUpperCase()] ?? TYPES.findIndex((t) => t.name.toLowerCase() === String(type).toLowerCase());
@@ -156,7 +171,7 @@ function setup(v, i) {
   // room's records, it came back as a street car you could fit a tracker to or sell again: the dupe Dain found)
   retire(v);
   if (stale === v) stale = null;
-  v.mods = clone(c.mods); v.personal = i; v.keep = true; v.stolenOnce = true;
+  v.mods = clone(c.mods); v.nick = custom(c) ? c.name : ''; v.personal = i; v.keep = true; v.stolenOnce = true;
   applyMods(v); ctx.writeVeh(v); // (its record again, now with the mods: everyone sees your custom car)
   return (live = v);
 }
@@ -208,7 +223,7 @@ export function tick(px, pz) {
 // make the car you're in one of yours (tracker at Arnett Auto; a property garage stores it); keeps its mods
 function remember(v, where) {
   const old = v.personal !== undefined ? store.cars[v.personal] : null;
-  const rec = { ...(old || {}), ti: v.ti, color: v.color, name: v.T.name, mods: clone(modsOf(v)) };
+  const rec = { ...(old || {}), ti: v.ti, color: v.color, name: old && custom(old) ? old.name : v.T.name, mods: clone(modsOf(v)) };
   if (!old && v.modSpent) rec.ms = Math.round(v.modSpent);
   if (!old) rec.sc = 1; // (off the street, not bought: sells for the street price, carshop.js sellValue)
   if (where !== undefined) { if (where) rec.where = String(where).slice(0, 24); else delete rec.where; }
@@ -275,7 +290,7 @@ export const streetReadyIn = (shop = 'Arnett Auto') => Math.max(0, (+soldAt[shop
 function soldHere(shop) { soldAt[shop] = Date.now(); for (const k in soldAt) if (Date.now() - soldAt[k] > STREET_COOLDOWN) delete soldAt[k]; soldAt[shop] = Date.now(); try { localStorage.setItem(SOLD_KEY, JSON.stringify(soldAt)); } catch { /* ignore */ } }
 // map / minimap: your personal car while it's out and you aren't in it, and where a bought aircraft / boat waits
 export function blips() {
-  const b = alive(live) && live !== ctx.myVeh() ? [{ x: live.x, z: live.z, type: 'car', name: `Personal ${live.T.name}` }] : [];
+  const b = alive(live) && live !== ctx.myVeh() ? [{ x: live.x, z: live.z, type: 'car', name: live.nick || `Personal ${live.T.name}` }] : [];
   if (pending) b.push({ x: pending.x, z: pending.z, type: 'car', name: `Your ${store.cars[pending.i]?.name || 'vehicle'}` });
   return b;
 }

@@ -168,6 +168,7 @@ button { font: inherit; }
 /* then the whole menu fades into the loading screen underneath (the same pictures) */
 #menu.gone { opacity: 0; transition: opacity .6s ease; pointer-events: none; }
 #menu.intro .mmArt { animation: mmOpacity 1s ease both; }
+#menu.intro.late .mmArt, #menu.intro.late .mmGrade { animation: none; } /* (after the boot intro: the picture is there already) */
 #loader.menu .spin, #loader.menu .bar, #loader.menu .tip { display: none; }
 #loader.menu .shade { background: linear-gradient(to top, rgba(0,0,0,.6), rgba(0,0,0,0) 30%); }
 /* the HUD fades in as the spawn camera swoops down to you */
@@ -2538,3 +2539,10 @@ body.mg-world #hud { opacity: 0; pointer-events: none; }
 .rwHub b { display: block; font: 400 clamp(19px, 3.6vmin, 29px)/1.05 var(--display); }
 .rwHub span { display: block; margin-top: 5px; font: 500 clamp(12px, 1.9vmin, 15px)/1.25 var(--body); color: #d5dbe0; }
 @media (prefers-reduced-motion: reduce) { #radioWheel, .rwRing, .rwRing i { transition: none; } }
+
+/* naming a car in your garage */
+#shopItems .nameCar { display: grid; grid-template-columns: 1fr auto; gap: 6px; }
+#shopItems .nameCar input { min-width: 0; padding: 8px 14px; border: 2px solid #fff; background: rgba(0,0,0,.6); color: #fff; font: inherit; user-select: text; }
+#shopItems .nameCar button { width: auto; min-width: 110px; }
+.cw-form { display: flex; gap: 8px; flex-wrap: wrap; }
+.cw-in { min-width: 0; width: 220px; padding: 8px 12px; border: 1px solid rgba(255,255,255,.35); border-radius: 4px; background: rgba(0,0,0,.35); color: inherit; font: inherit; }

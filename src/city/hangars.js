@@ -2,9 +2,9 @@
 // The building whose footprint holds one is drawn as a metal hangar (tile.js) and gets big doors (property.js).
 // Keep in step with those region props.
 export const HANGAR_DOORS = [
-  [-496.3, -9566.6], [-452, -9567.4], [-340, -9568.8], // Davenport Municipal A, B, C
-  [6960, 7917], [7040, 7918], [7170, 7921], [5090, 7938.6], // Quad City International east ramp 1-3, west ramp corporate
-  [36703.5, 8555.2], // Geneseo: the farm shed off Ford Rd on the east edge of town, doors onto the fields
+  [-508.2, -9567.7], [-466.7, -9568.5], [-328.3, -9569.8], // Davenport Municipal A, B, C
+  [6946, 7914.7], [7026, 7916.4], [7156, 7918.6], [5075.9, 7937.7], // Quad City International east ramp 1-3, west ramp corporate
+  [36715.5, 8554.5], // Geneseo: the farm shed off Ford Rd on the east edge of town, doors onto the fields
 ];
 // is one of them inside this footprint (or within 4 m of its walls: the door sits just outside)
 export function hangarIn(pts, inPoly) {

@@ -389,6 +389,39 @@ export function desk(F, w) { F.box(0, 0.74, 0, w, 0.035, 0.52, 'wood', 0x8a6a4a)
 // ---------- more for the garage and the hangar ----------
 // a standing air compressor with its hose
 export function compressor(F, x, z, ry = 0, col = 0xb3261e) { F.at(x, z, ry, () => { F.geo(new THREE.CapsuleGeometry(0.2, 0.62, 6, 18), 0, 0.36, 0, 'powder', col, { rz: PI / 2 }); for (const s of [-1, 1]) F.box(s * 0.3, 0.09, 0, 0.05, 0.18, 0.3, 'steel', 0x3a3d41); F.box(0, 0.575, 0, 0.62, 0.02, 0.26, 'steel', 0x3a3d41).cyl(-0.16, 0.69, 0, 0.1, 0.21, 'steel', 0x6a7076, { seg: 18 }).box(-0.16, 0.83, 0, 0.17, 0.08, 0.17, 'steel', 0x8d9399, { bevel: 0.01 }).geo(new THREE.CylinderGeometry(0.095, 0.095, 0.24, 18), 0.17, 0.69, 0, 'powder', 0x26282c, { rz: PI / 2 }).geo(new THREE.TorusGeometry(0.12, 0.012, 6, 24), 0, 0.72, 0.16, 'powder', 0x17181a); for (let i = 0; i < 4; i++) F.box(-0.16, 0.62 + i * 0.045, 0, 0.23, 0.01, 0.23, 'steel', 0x8d9399, { bevel: 0 }); F.cyl(0.32, 0.6, 0.1, 0.03, 0.02, 'powder', 0xf2f2f2, { rx: PI / 2, seg: 14 }).tube([[0.38, 0.42, 0.1], [0.52, 0.2, 0.2], [0.42, 0.025, 0.36], [0.1, 0.02, 0.46], [-0.24, 0.02, 0.38], [-0.12, 0.02, 0.3], [0.2, 0.02, 0.34]], 0.012, 'rubber', 0xe07a1a, 40, 6); }); return F.block(x, z, 0.4, 0.25, 0.7); }
+// a rolling access stand for working on aircraft: steps up from -x to a railed platform at +x, on castors (3.4 m long)
+export function accessStand(F, col = 0xe0b416, H = 1.8) {
+  const Y = 'powder', n = 6, x0 = -1.65, x1 = 0.45, x2 = 1.65, W = 0.46, r = 0.024, run = (x1 - x0) / n;
+  for (const s of [-1, 1]) {
+    const z = s * W; F.box((x0 + x2) / 2, 0.2, z, x2 - x0, 0.06, 0.05, Y, col); // the base rail, its castors
+    for (const x of [x0 + 0.12, x2 - 0.12]) F.geo(new THREE.CylinderGeometry(0.085, 0.085, 0.045, 18), x, 0.085, z, 'rubber', 0x17181a, { rx: PI / 2 }).geo(new THREE.CylinderGeometry(0.035, 0.035, 0.055, 12), x, 0.085, z, 'steel', 0x9aa0a6, { rx: PI / 2 }).box(x, 0.145, z, 0.07, 0.05, 0.075, 'steel', 0x5a5f65);
+    F.rod([x0 + 0.05, 0.22, z], [x1, H - 0.03, z], 0.032, Y, col); // the stringer the treads hang on
+    for (const x of [x1, x2 - 0.03]) F.rod([x, 0.2, z], [x, H + 1.0, z], r, Y, col); // the platform's legs, up into its rail posts
+    F.rod([x1, 0.25, z], [x2 - 0.03, H - 0.1, z], 0.016, Y, col); // a brace
+    for (const h of [0.52, 1.0]) F.rod([x1, H + h, z], [x2 - 0.03, H + h, z], r, Y, col); // the platform's rails
+    F.rod([x0 + 0.2, 0.2 + 0.13, z], [x0 + 0.2, 0.33 + 0.92, z], r * 0.8, Y, col).rod([x0 + 0.2, 0.33 + 0.92, z], [x1, H + 1.0, z], r, Y, col); // the handrail up the steps
+    F.box((x1 + x2) / 2, H + 0.06, z, x2 - x1, 0.1, 0.012, Y, col); // the toe board
+  }
+  for (const h of [0.52, 1.0]) F.rod([x2 - 0.03, H + h, -W], [x2 - 0.03, H + h, W], r, Y, col); F.box(x2 - 0.02, H + 0.06, 0, 0.012, 0.1, 2 * W, Y, col);
+  for (const x of [x0 + 0.02, x2 - 0.02]) F.box(x, 0.2, 0, 0.05, 0.06, 2 * W, Y, col);
+  for (let i = 0; i < n; i++) { const k = (i + 0.5) / n, x = x0 + 0.05 + (x1 - x0 - 0.05) * k, y = 0.22 + (H - 0.25) * k; F.box(x, y, 0, run * 0.82, 0.035, 2 * W - 0.05, 'steel', 0xb4babf, { bevel: 0.006 }).box(x - run * 0.4, y + 0.004, 0, 0.03, 0.036, 2 * W - 0.05, Y, 0x26282c, { bevel: 0.004 }); }
+  F.box((x1 + x2) / 2, H, 0, x2 - x1, 0.045, 2 * W, 'steel', 0xb4babf, { bevel: 0.006 }); return F;
+}
+// a low aircraft tug, nose at +x: 3 m long, the driver's seat at the back, a hitch at both ends
+export function aircraftTug(F, col = 0xe0b416) {
+  const Y = 'powder', D = 0x26282c, S = 'steel';
+  F.box(0.1, 0.36, 0, 2.5, 0.2, 1.06, Y, D, { bevel: 0.02 }); // the frame between the wheels
+  F.box(0.62, 0.62, 0, 1.5, 0.36, 1.3, Y, col, { bevel: 0.05 }).box(0.6, 0.815, 0, 1.2, 0.03, 1.1, Y, D, { bevel: 0.01 }); // the hood
+  F.box(-0.92, 0.55, 0, 0.92, 0.22, 1.3, Y, col, { bevel: 0.04 }); // the back deck
+  for (const x of [-0.82, 0.82]) for (const s of [-1, 1]) { F.geo(new THREE.CylinderGeometry(0.33, 0.33, 0.24, 26), x, 0.33, s * 0.66, 'rubber', 0x17181a, { rx: PI / 2 }).geo(new THREE.CylinderGeometry(0.19, 0.19, 0.25, 20), x, 0.33, s * 0.665, Y, 0xe8e6e0, { rx: PI / 2 }).geo(new THREE.CylinderGeometry(0.06, 0.06, 0.27, 12), x, 0.33, s * 0.668, S, 0x8d9399, { rx: PI / 2 }); F.box(x, 0.7, s * 0.68, 0.76, 0.05, 0.28, Y, D, { bevel: 0.012 }); }
+  F.box(1.46, 0.42, 0, 0.14, 0.24, 1.2, 'rubber', 0x17181a, { bevel: 0.03 }).box(-1.44, 0.42, 0, 0.12, 0.24, 1.2, 'rubber', 0x17181a, { bevel: 0.03 }); // bumpers
+  for (const x of [1.58, -1.55]) F.box(x, 0.4, 0, 0.12, 0.05, 0.2, S, 0x6a7076).cyl(x, 0.44, 0, 0.025, 0.16, S, 0xb8bcc0, { seg: 10 }); // tow hitches
+  for (const s of [-1, 1]) F.geo(new THREE.CylinderGeometry(0.08, 0.08, 0.04, 18), 1.385, 0.64, s * 0.45, 'powder', 0xf6f2e0, { rz: PI / 2 }); // headlamps
+  for (let i = 0; i < 5; i++) F.box(1.375, 0.52 + i * 0.05, 0, 0.02, 0.018, 0.5, Y, D, { bevel: 0 }); // the grille
+  F.box(-0.62, 0.74, 0.3, 0.46, 0.14, 0.46, 'leather', 0x1d1d1f, { bevel: 0.04 }).box(-0.86, 1.0, 0.3, 0.1, 0.42, 0.44, 'leather', 0x1d1d1f, { bevel: 0.04, rz: 0.12 }); // the seat
+  F.box(-0.16, 0.86, 0.3, 0.12, 0.3, 0.5, Y, D, { bevel: 0.02 }).rod([-0.18, 0.95, 0.3], [-0.32, 1.1, 0.3], 0.018, S, 0x3a3d41).geo(new THREE.TorusGeometry(0.17, 0.016, 8, 24).rotateY(PI / 2), -0.33, 1.11, 0.3, 'rubber', 0x17181a, { rz: -0.75 }); // the dash, the wheel
+  F.rod([-1.2, 0.66, -0.5], [-1.2, 1.5, -0.5], 0.018, S, 0x3a3d41).cyl(-1.2, 1.54, -0.5, 0.055, 0.1, Y, 0xe8861a, { seg: 16 }).box(-0.75, 0.74, -0.33, 0.5, 0.16, 0.4, Y, D, { bevel: 0.02 }); return F; // a beacon on its mast, a tool box
+}
 // a low floor jack with its handle up
 export function floorJack(F, x, z, ry = 0, col = 0xb3261e) { return F.at(x, z, ry, () => { for (const s of [-1, 1]) { F.box(s * 0.13, 0.09, 0, 0.022, 0.1, 0.62, 'powder', col, { bevel: 0.006 }); for (const t of [-0.26, 0.27]) F.geo(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 14), s * 0.16, 0.045, t, 'steel', 0x5a5f65, { rz: PI / 2 }); } for (const t of [-0.18, 0.2]) F.rod([-0.13, 0.11, t], [0.13, 0.11, t], 0.012, 'steel', 0x3a3d41, 6); F.box(0, 0.14, 0.02, 0.1, 0.05, 0.42, 'steel', 0x3a3d41, { rx: -0.16 }).cyl(0, 0.2, 0.22, 0.06, 0.03, 'steel', 0x3a3d41, { seg: 18 }).geo(new THREE.CylinderGeometry(0.05, 0.05, 0.2, 14), 0, 0.12, -0.18, 'steel', null, { rx: PI / 2 }).rod([0, 0.13, -0.28], [0, 0.95, -0.62], 0.014, 'steel', null).rod([0, 0.76, -0.54], [0, 0.95, -0.62], 0.02, 'rubber', 0x17181a); }); }
 // bottles and tins of oil and polish on a wall shelf

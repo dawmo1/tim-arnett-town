@@ -4,7 +4,7 @@ import sys, os, glob, math, random
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 FILM, LOGO, FONT, OUT = sys.argv[1:5]; W, H = 1280, 720; os.makedirs(OUT, exist_ok=True)
-CUT = [('A', 6, 40), ('B', 3, 36), ('C', 0, 28), ('D', 2, 26), ('E', 2, 34)] # clip, first frame, frames
+CUT = [('A', 6, 40), ('B', 3, 36), ('C', 0, 28), ('D', 6, 26), ('E', 2, 34)] # clip, first frame, frames
 HIT, TAGS = 12, (24, 30, 36); BAR = 54
 yy, xx = np.mgrid[0:H, 0:W].astype(np.float32); vig = 1 - .42 * np.clip(np.hypot((xx - W / 2) / W, (yy - H / 2) / H) * 1.25 - .25, 0, 1) ** 1.6; vig = vig[..., None]
 load = lambda p: np.asarray(Image.open(p).convert('RGB'), np.float32) / 255

@@ -532,7 +532,7 @@
       // main.js calls done() once the menu is up: the intro plays out (a click or key skips the rest once the menu is
       // ready), then fades into the menu
       let ready = null, gone = false;
-      const out = () => { if (gone || !ready) return; gone = true; el.classList.add('out'); if (film) { const v0 = vid.volume, q = setInterval(() => { vid.volume = Math.max(0, vid.volume - v0 / 8); }, 90); setTimeout(() => clearInterval(q), 850); } setTimeout(() => { el.hidden = true; live = false; vid.pause(); vid.remove(); ready(); }, 900); };
+      const out = () => { if (gone || !ready) return; gone = true; el.classList.add('out'); ready(); /* (the menu comes in under the fade) */ if (film) { const v0 = vid.volume, q = setInterval(() => { vid.volume = Math.max(0, vid.volume - v0 / 8); }, 90); setTimeout(() => clearInterval(q), 850); } setTimeout(() => { el.hidden = true; live = false; vid.pause(); vid.remove(); }, 900); };
       const over = () => { if (!film) return when(MIN / 1000, out); if (vid.ended) return out(); vid.addEventListener('ended', out, { once: true }); setTimeout(out, 14000); };
       window.tatIntro.done = (cb) => { ready = () => cb?.(); if (started) over(); else pend = over; };
       const skip = () => { if (ready && started && performance.now() - t0 > (film ? 600 : 3400)) out(); };

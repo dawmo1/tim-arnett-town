@@ -4,6 +4,16 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '1.1.03', date: '2026-12-23', title: 'Name your cars, smoother crashes', items: [
+    'Name your cars: press E at a car in your garage and pick Name it, or use Arnett Auto on your phone.',
+    'Crashes stutter less: the damage is worked out over a few moments instead of all at once.',
+    'The weapon wheel no longer slows time. You just move slower while it is open.',
+    'Fixed the camera getting stuck looking straight down after a body shop.',
+    'Hangars: the walk-in door is beside the big door, the big door closes behind you, the yellow line is gone, and the signs, step stands and tug inside are redone.',
+    'The machine gun on the tank sits on its turret and turns with it, and so does the gunner.',
+    'The menu no longer flashes off and on when the game starts.',
+    'The river no longer flickers around boats and banks, in the intro or in the game.',
+  ] },
   { v: '1.1.02', date: '2026-12-23', title: 'Cleaner map', items: [
     'The yellow school circles are off the map and the minimap. School zones still work: no weapons inside, and you get a message when you walk into one.',
   ] },

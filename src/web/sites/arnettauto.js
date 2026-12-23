@@ -10,7 +10,7 @@ registerSite({
     const wrap = h('div', 'cw cw-aa'); wrap.style.setProperty('--c', '#e5484d'); el.append(wrap);
     const refresh = header(wrap, 'Arnett Auto', 'Vehicle delivery, sales and insurance claims', api);
     const body = h('div', 'cw-body'); wrap.append(body);
-    let confirm = -1;
+    let confirm = -1, naming = -1;
     draw();
     function draw() {
       refresh();
@@ -40,6 +40,12 @@ registerSite({
           draw();
         });
         else btn(`Sell ${money(c.value)}`, 'cw-btn', () => { confirm = c.i; draw(); });
+        // its name: yours to change (a form: the browser keeps key events from reaching a page's own listeners)
+        if (naming === c.i) {
+          const f = h('form', 'cw-form'), inp = h('input', 'cw-in'); inp.maxLength = garage.NAME_MAX; inp.value = c.named ? c.name : ''; inp.placeholder = 'Name, or empty for the model'; inp.setAttribute('aria-label', 'Name');
+          const ok = h('button', 'cw-btn main', 'Save'); ok.type = 'submit'; f.append(inp, ok); btns.replaceChildren(f); setTimeout(() => inp.focus(), 0);
+          f.addEventListener('submit', (e) => { e.preventDefault(); const bad = garage.rename(c.i, inp.value); if (bad) { api.note(bad); return; } naming = -1; draw(); });
+        } else btn('Name', 'cw-btn', () => { naming = c.i; confirm = -1; draw(); });
         row.append(pic(c.ti, c.color, 'cw-pic small'), info, btns);
         g.append(row);
       }

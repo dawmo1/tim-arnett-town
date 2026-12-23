@@ -65,7 +65,7 @@ export const snowDay = (nowMs) => { const m = new Date(nowMs - 21600000).getUTCM
 
 // The sky also lights the world: a tiny copy of the sky (plus the ground's bounce color) is turned into
 // an environment map every couple of seconds, so shadows and dark sides get soft, colored fill light.
-let pmrem = null, envScene = null, envRT = null, envGround = null, envT = 0;
+let pmrem = null, envScene = null, envRT = null, envGround = null, envT = 0, envAt = 0, envJump = false;
 function initEnvLight() {
   pmrem = new THREE.PMREMGenerator(R.renderer);
   envScene = new THREE.Scene();
@@ -286,7 +286,7 @@ export function updateDayNight(dt, nowMs, cam) {
   if (env.farBox) env.farBox.emissiveIntensity = n * 1.3; // (lit windows only: city/mats.js farWindows)
   if (env.signs) env.signs.emissiveIntensity = n * 1.2;
 
-  envT -= dt;
+  envT -= dt; if (Math.abs(nowMs - envAt) > 20000) envJump = true; envAt = nowMs; if (envJump && envT < 2.2) { envT = 0; envJump = false; } // (the clock jumped: joined at night, slept, an admin's time. The river shone with the old daylight for up to 2.5 s)
   if (envT <= 0) { envT = 2.5; refreshEnvLight(); }
 
   AIR.sky.copy(R.hemi.color).multiplyScalar(R.hemi.intensity * 0.42 + 0.3 * sky.day + sky.flash * 0.4); AIR.sun.copy(R.sun.color).multiplyScalar(R.sun.intensity * 0.3); AIR.dir.copy(sky.sunDir); AIR.wind.x = 0.4 + 1.6 * GUST.value; AIR.wind.z = 0.25 + 0.6 * GUST.value; // (how smoke is lit and blown)

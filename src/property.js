@@ -223,7 +223,6 @@ function hangarMats() {
     win: new THREE.MeshStandardMaterial({ color: 0x1b2430, roughness: 0.15, metalness: 0.6, emissive: 0x2a3a4a, emissiveIntensity: 0.25 }),
     door: new THREE.MeshStandardMaterial({ color: 0x2d5b8a, roughness: 0.5, metalness: 0.3 }),
     lamp: new THREE.MeshStandardMaterial({ color: 0xfff4d6, emissive: 0xfff1c8, emissiveIntensity: 1.6 }),
-    line: new THREE.MeshBasicMaterial({ color: 0xf2c12e, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }),
   };
   for (const m of Object.values(HM)) if (m.userData) m.userData.keep = true;
   return HM;
@@ -249,9 +248,11 @@ function makeFront(p) {
   const w = hangarWall(p); if (!w) return false;
   const M = hangarMats(), g = new THREE.Group(), gy = W.groundHeight(p.x, p.z);
   const wallH = Number.isFinite(w.top) && w.top > gy + 4 ? w.top - gy : 8;
-  const DW = Math.min(w.L - 3, p.slots >= 4 ? 34 : p.slots >= 2 ? 26 : 20), DH = Math.max(4.2, Math.min(wallH - 1.2, DW * 0.42, 11));
-  // the doors' middle: on the door spot, kept inside the wall
-  const mid = Math.max(DW / 2 + 1.2, Math.min(w.L - DW / 2 - 1.2, w.t));
+  // (the walk-in door has the wall beside the big doors to itself: in the middle of them it was a door on a door, and it
+  // folded up with them. Dain 2026-12-23. p.x / p.z in regions/*.js stand in front of it)
+  const DW = Math.min(w.L - 4.8, p.slots >= 4 ? 34 : p.slots >= 2 ? 26 : 20), DH = Math.max(4.2, Math.min(wallH - 1.2, DW * 0.42, 11));
+  const tc = p.car ? (p.car[0] - w.ax) * w.ux + (p.car[1] - w.az) * w.uz : w.L / 2, end = w.t > w.L / 2 ? 1 : -1; // (the big doors face the apron spot)
+  const mid = Math.max(DW / 2 + (end < 0 ? 3.4 : 1.2), Math.min(w.L - DW / 2 - (end > 0 ? 3.4 : 1.2), tc)), ws = Math.max(1, Math.min(w.L - 1, end > 0 ? Math.max(w.t, mid + DW / 2 + 1.6) : Math.min(w.t, mid - DW / 2 - 1.6)));
   const at = (s, y, o) => new THREE.Vector3(w.ax + w.ux * s + w.nx * o, gy + y, w.az + w.uz * s + w.nz * o);
   const yaw = Math.atan2(w.nx, w.nz);
   const box = (sw, sh, sd, mat, s, y, o) => { const m = new THREE.Mesh(new THREE.BoxGeometry(sw, sh, sd), mat); m.position.copy(at(s, y, o)); m.rotation.y = yaw; g.add(m); return m; };
@@ -266,6 +267,7 @@ function makeFront(p) {
     mat.map.repeat.set(pw / 1.2, HH / 4); mat.map.needsUpdate = true;
     part(par, pw - 0.04, HH - 0.02, 0.12, mat, -DW / 2 + pw * (i + 0.5), y0 + HH / 2, 0.1 + (i % 2) * 0.04);
   }
+  for (const [par, y0] of [[lo, 0], [hi, yw]]) { for (let i = 1; i < nP; i++) part(par, 0.12, HH - 0.06, 0.05, M.frame, -DW / 2 + pw * i, y0 + HH / 2, 0.08); part(par, DW - 0.1, 0.14, 0.05, M.frame, 0, y0 ? yw + 0.06 : HH - 0.06, 0.08); } // (dark behind the joints, not the wall)
   part(hi, DW, 0.5, 0.06, M.band, 0, DH * 0.62, 0.2); // a painted band with a row of windows
   for (let i = 0; i < nP; i++) part(hi, pw * 0.55, 0.55, 0.06, M.win, -DW / 2 + pw * (i + 0.5), DH * 0.78, 0.2);
   part(lo, DW, 0.16, 0.1, M.frame, 0, HH - 0.1, 0.2); part(lo, DW, 0.12, 0.14, M.frame, 0, 0.07, 0.16);
@@ -273,17 +275,11 @@ function makeFront(p) {
   box(0.5, DH + 0.6, 0.45, M.frame, mid - DW / 2 - 0.25, (DH + 0.6) / 2, 0.22);
   box(0.5, DH + 0.6, 0.45, M.frame, mid + DW / 2 + 0.25, (DH + 0.6) / 2, 0.22);
   box(DW + 1, 0.6, 0.5, M.frame, mid, DH + 0.3, 0.25);
-  // the walk-in door where the marker is: in a door panel if it falls on the doors (it goes up with them), else in the wall
-  const ws = Math.max(0.8, Math.min(w.L - 0.8, w.t)), onDoors = Math.abs(ws - mid) < DW / 2 - 0.7, wo = onDoors ? 0.2 : 0.06;
-  const side = new THREE.Vector3(w.ux, 0, w.uz).dot(new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw))) > 0 ? 1 : -1, wd = onDoors ? (sw, sh, sd, mat, s, y, o) => part(lo, sw, sh, sd, mat, (s - mid) * side, y, o) : box;
-  const lowTop = Math.min(2.35, onDoors ? HH - 0.05 : 9);
-  wd(1.25, lowTop, 0.08, M.frame, ws, lowTop / 2, wo);
-  wd(1.0, lowTop - 0.2, 0.1, M.door, ws, (lowTop - 0.2) / 2, wo + 0.02);
-  wd(0.45, 0.4, 0.04, M.win, ws, Math.min(1.65, lowTop - 0.5), wo + 0.08);
-  wd(0.06, 0.06, 0.18, M.frame, ws + 0.35, 1.05, wo + 0.12); // handle
-  if (HH > 2.7 || !onDoors) wd(0.4, 0.14, 0.3, M.lamp, ws, 2.55, wo + 0.12);
+  // the walk-in door: a steel door in a frame in the wall, a step and a lamp over it
+  box(1.24, 2.22, 0.08, M.frame, ws, 1.11, 0.06); box(1.0, 2.1, 0.1, M.door, ws, 1.05, 0.08); box(0.3, 0.42, 0.03, M.win, ws, 1.62, 0.13);
+  box(0.62, 0.05, 0.05, M.frame, ws, 1.02, 0.17); box(1.5, 0.05, 0.7, M.frame, ws, 0.02, 0.4); box(0.36, 0.12, 0.26, M.lamp, ws, 2.46, 0.16); box(0.44, 0.05, 0.32, M.frame, ws, 2.55, 0.18);
   // (its bottom edge runs straight up the wall: both leaves lean by the same angle)
-  g.userData.door = { x: w.ax + w.ux * mid, z: w.az + w.uz * mid, gy, nx: w.nx, nz: w.nz, h: yaw, w: DW, dh: DH, set(k) { const a = k * 1.36; hi.rotation.x = -a; lo.rotation.x = a * 2; } };
+  g.userData.door = { x: w.ax + w.ux * mid, z: w.az + w.uz * mid, gy, nx: w.nx, nz: w.nz, h: yaw, w: DW, dh: DH, man: { x: w.ax + w.ux * ws, z: w.az + w.uz * ws, gy, nx: w.nx, nz: w.nz, h: yaw }, set(k) { const a = k * 1.36; hi.rotation.x = -a; lo.rotation.x = a * 2; } };
   // floodlights on the header
   for (const s of [mid - DW / 2 + 1.5, mid + DW / 2 - 1.5]) { box(0.7, 0.3, 0.6, M.frame, s, DH + 0.75, 0.6); box(0.6, 0.06, 0.5, M.lamp, s, DH + 0.58, 0.62); }
   // the sign on the header (or on the wall above it if there's room)
@@ -293,10 +289,6 @@ function makeFront(p) {
   const sm = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(DW * 0.55, 10), Math.min(DW * 0.55, 10) * 160 / 768), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }));
   const sy = wallH - DH > 2.4 ? DH + 1.4 + sm.geometry.parameters.height / 2 : DH + 0.3;
   sm.position.copy(at(mid, sy, wallH - DH > 2.4 ? 0.08 : 0.52)); sm.rotation.y = yaw; g.add(sm);
-  // the apron: a yellow lead-in line from the doors' middle out to the parking pad
-  const run = p.car ? Math.max(8, Math.min(40, (p.car[0] - (w.ax + w.ux * mid)) * w.nx + (p.car[1] - (w.az + w.uz * mid)) * w.nz)) : 20;
-  const ln = new THREE.Mesh(new THREE.PlaneGeometry(0.3, run), M.line); ln.rotation.set(-Math.PI / 2, yaw, 0, 'YXZ'); // flat, running out from the doors
-  const lc = at(mid, 0, run / 2 + 0.5); lc.y = W.groundHeight(lc.x, lc.z) + 0.04; ln.position.copy(lc); g.add(ln);
   g.traverse((o) => { o.castShadow = false; o.receiveShadow = true; });
   scene.add(g);
   return g;
@@ -939,19 +931,19 @@ function build(p, x, y, z, part, guest = false, photo = null) {
   // aircraft sit from about -5 to 15 and roll out through the doors) or on the 3 m margins at the sides.
   const HB = 22, HD = 34, HH = 10;
   function hangarRoom(n) {
-    const w = n * HB + 6, Lh = { ...LOOK.hangar, floor: FX.gfloor?.floor || LOOK.hangar.floor }, BZ = -HD / 2, lampC = FX.glight?.strip ?? 0xf6f9ff;
+    const w = n * HB + 6, Lh = { ...LOOK.hangar, floor: FX.gfloor?.floor || LOOK.hangar.floor }, BZ = -HD / 2, DZ = BZ + 3.5, lampC = FX.glight?.strip ?? 0xf6f9ff;
     shell(0, 0, w, HD, HH, Lh);
     const steel = std(0x5d6268, 0.6, 0.5), dark = std(0x2b2f33, 0.6, 0.4), yel = std(0xf2c21b, 0.6), red = std(0xb3261e, 0.45, 0.3), white = std(0xf1f1ee, 0.7);
     // the cladding: pressed ribs in white steel, girts across it, and saw cuts in the polished floor
     K.fit(0, 0, 0, (F2) => {
-      const X = w / 2 - 0.125, Z = HD / 2 - 0.125; for (const [L, ry, ox, oz] of [[X, 0, 0, -Z], [Z, Math.PI / 2, -X, 0], [Z, -Math.PI / 2, X, 0]]) F2.at(ox, oz, ry, () => { const m = Math.round((2 * L) / 0.6); for (let i = 0; i <= m; i++) F2.box(-L + (i * 2 * L) / m, HH / 2 + 0.6, 0.018, 0.09, HH - 1.2, 0.036, 'powder', 0xe9ecee, { bevel: 0 }); for (const y of [3.6, 6.2, 8.6]) F2.box(0, y, 0.07, 2 * L, 0.16, 0.08, 'steel', 0x8a9096, { bevel: 0.01 }); });
+      const X = w / 2 - 0.125, Z = HD / 2 - 0.125; for (const [L, ry, ox, oz] of [[X, 0, 0, -Z], [Z, Math.PI / 2, -X, 0], [Z, -Math.PI / 2, X, 0]]) F2.at(ox, oz, ry, () => { const m = Math.round((2 * L) / 0.6); for (let i = 0; i <= m; i++) if (ry <= 0 || Math.abs(L - (i * 2 * L) / m - DZ) > 0.72) F2.box(-L + (i * 2 * L) / m, HH / 2 + 0.6, 0.018, 0.09, HH - 1.2, 0.036, 'powder', 0xe9ecee, { bevel: 0 }); for (const y of [3.6, 6.2, 8.6]) F2.box(0, y, 0.07, 2 * L, 0.16, 0.08, 'steel', 0x8a9096, { bevel: 0.01 }); });
       for (let i = 1; i < Math.round(w / 6); i++) F2.box(-X + (i * 2 * X) / Math.round(w / 6), 0.001, 0, 0.012, 0.004, 2 * Z, 'rubber', 0x3a3c3e, { bevel: 0 }); for (let i = 1; i < 6; i++) F2.box(0, 0.0005, -Z + (i * 2 * Z) / 6, 2 * X, 0.004, 0.012, 'rubber', 0x3a3c3e, { bevel: 0 });
       for (const lz of [-14.5, 14]) FT.pipe(F2, -X + 0.3, X - 0.3, HH - 0.75, lz, HH, 0xb3261e, 0.06, false, true);
     });
     // a darker painted kick wall round the bottom of the cladding
     const kick = std(0x50565c, 0.8, 0.2, 'metal');
-    K.tbox(w - 0.3, 1.2, 0.06, 0, 0.6, BZ + 0.16, kick, 2); K.tbox(0.06, 1.2, HD - 0.3, -w / 2 + 0.16, 0.6, 0, kick, 2); K.tbox(0.06, 1.2, HD - 0.3, w / 2 - 0.16, 0.6, 0, kick, 2);
-    bx(w - 0.3, 0.08, 0.1, 0, 1.22, BZ + 0.2, yel); bx(0.1, 0.08, HD - 0.3, -w / 2 + 0.2, 1.22, 0, yel); bx(0.1, 0.08, HD - 0.3, w / 2 - 0.2, 1.22, 0, yel);
+    K.tbox(w - 0.3, 1.2, 0.06, 0, 0.6, BZ + 0.16, kick, 2); for (const [a, b] of [[BZ + 0.15, DZ - 0.62], [DZ + 0.62, -BZ - 0.15]]) { K.tbox(0.06, 1.2, b - a, -w / 2 + 0.16, 0.6, (a + b) / 2, kick, 2); bx(0.1, 0.08, b - a, -w / 2 + 0.2, 1.22, (a + b) / 2, yel); } K.tbox(0.06, 1.2, HD - 0.3, w / 2 - 0.16, 0.6, 0, kick, 2);
+    bx(w - 0.3, 0.08, 0.1, 0, 1.22, BZ + 0.2, yel); bx(0.1, 0.08, HD - 0.3, w / 2 - 0.2, 1.22, 0, yel);
     // the big sliding doors (shut): panels with ribs, joints, a track over them and windows along the top
     const doorM = std(0x8fa3b4, 0.5, 0.2), dh = HH - 1.4, dw = w - 3, np = Math.max(2, n * 2);
     K.tbox(dw, dh, 0.2, 0, dh / 2, HD / 2 - 0.2, doorM, 1.6); K.fit(0, HD / 2 - 0.3, Math.PI, (F2) => { const m = Math.round(dw / 0.5); for (let i = 0; i < m; i++) F2.box(-dw / 2 + ((i + 0.5) * dw) / m, dh / 2 - 0.3, 0.014, 0.07, dh - 2.6, 0.03, 'powder', 0x9db0c0, { bevel: 0 }); });
@@ -992,7 +984,8 @@ function build(p, x, y, z, part, guest = false, photo = null) {
       bx(0.18, 0.01, 6, bxc, 0.012, bz + 9, std(0xf4f4f4, 0.7)); // the lead-in line to the doors
       bx(4, 0.01, 0.18, bxc, 0.012, bz - 8, white); // the stop bar
       const numM = texMat(`hbay${k + 1}`, 96, 48, (c, W2, H2) => { c.fillStyle = '#f2c21b'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#111'; c.font = '900 34px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(k + 1), W2 / 2, H2 / 2 + 2); }, true);
-      add(new THREE.PlaneGeometry(2.4, 1.2), numM, bxc, 5.0, BZ + 0.262); bx(2.5, 1.3, 0.13, bxc, 5.0, BZ + 0.19, dark);
+      add(new THREE.PlaneGeometry(2.4, 1.2), numM, bxc, 5.0, BZ + 0.278).userData.free = true; // (free: on its board in front of the ribs, not pulled back onto the wall behind them: decor.js hang)
+      bx(2.5, 1.3, 0.13, bxc, 5.0, BZ + 0.19, dark);
       const fl = add(new THREE.PlaneGeometry(2.4, 1.2), numM, bxc, 0.014, bz + 12); fl.rotation.x = -Math.PI / 2;
       for (const s of [-1, 1]) { bx(0.3, 0.18, 0.22, bxc + s * 2.2, 0.09, bz + 1.2, yel); } // wheel chocks out by the main gear
       // oil stains and a floor drain
@@ -1010,18 +1003,10 @@ function build(p, x, y, z, part, guest = false, photo = null) {
       // a fire extinguisher on a red board and yellow bollards in front of the bench
       bx(0.5, 1.0, 0.03, bxc - 2.2, 1.3, BZ + 0.21, red); K.fit(bxc - 3.1, BZ + 1.0, 0.4, (F2) => { FT.compressor(F2, 0, 0, 0); }); K.fit(bxc - 0.6, BZ + 0.2, 0, (F2) => FT.poster(F2, 0, 1.75, 0, 'po:safety', 0.9, 0.9)); solid(bxc - 3.1, BZ + 1.0, 0.42, 0.3, 0.9); K.fit(bxc - 2.2, BZ + 0.3, 0, (F2) => FT.extinguisher(F2, 0, 0.95, 0));
       for (const bxp of [wb - 1.6, wb + 1.6]) { K.cyl(0.1, 1.0, bxp, 0.5, BZ + 2.0, yel); bx(0.2, 0.08, 0.2, bxp, 0.75, BZ + 2.0, dark); solid(bxp, BZ + 2.0, 0.12, 0.12, 1); }
-      // a rolling maintenance stand (a set of wheeled steps with a platform) and an aircraft tug
-      const ms = bxc + 1.5;
-      for (let st = 0; st < 5; st++) bx(1.0, 0.05, 0.3, ms, 0.3 + st * 0.3, BZ + 1.0 + st * 0.28, std(0x9aa0a6, 0.5, 0.7, 'metal'));
-      for (const s of [-0.5, 0.5]) { K.fit(ms + s, 0, 0, (F2) => F2.rod([0, 0.12, BZ + 0.83], [0, 1.78, BZ + 2.38], 0.035, 'powder', 0xe0b416, 8)); }
-      bx(1.0, 0.05, 1.0, ms, 1.8, BZ + 2.7, std(0x9aa0a6, 0.5, 0.7, 'metal'));
-      for (const s of [-0.5, 0.5]) { const rl = K.box(0.05, 0.05, 2.8, ms + s, 1.3, BZ + 1.8, yel); rl.rotation.x = -0.6; bx(0.05, 1.0, 0.05, ms + s, 2.3, BZ + 3.15, yel); bx(0.05, 1.8, 0.05, ms + s, 0.9, BZ + 3.15, yel); }
-      solid(ms, BZ + 2.0, 0.55, 1.3, 2.3);
+      // a rolling maintenance stand along the wall and an aircraft tug (2026-12-23: real ones; their rails and wheels stood askew)
+      K.fit(bxc + 2.1, BZ + 1.15, 0, (F2) => FT.accessStand(F2)); solid(bxc + 2.1, BZ + 1.15, 1.75, 0.6, 2.3);
       if (!last) { // the tug sits on the right where the office isn't
-        const tx2 = bxc + 6.5, tz2 = BZ + 2.2;
-        bx(2.4, 0.6, 1.4, tx2, 0.55, tz2, yel); bx(0.9, 0.5, 1.3, tx2 - 0.6, 1.05, tz2, std(0x2a2a2a, 0.6)); bx(0.6, 0.3, 1.2, tx2 + 1.25, 0.4, tz2, dark);
-        for (const sx of [-0.8, 0.8]) for (const sz of [-0.72, 0.72]) { const t = add(G.tyre, std(0x161616, 0.9), tx2 + sx, 0.25, tz2 + sz); t.rotation.z = Math.PI / 2; t.scale.set(1.6, 1.6, 1.6); }
-        solid(tx2, tz2, 1.4, 0.8, 1.3);
+        const tx2 = bxc + 6.6, tz2 = BZ + 1.7; K.fit(tx2, tz2, 0, (F2) => FT.aircraftTug(F2)); solid(tx2, tz2, 1.6, 0.85, 1.3);
         K.tyres(tx2 + 3.5, BZ + 0.6, 4); solid(tx2 + 3.5, BZ + 0.6, 0.4, 0.4, 1);
       }
     }
@@ -1060,9 +1045,10 @@ function build(p, x, y, z, part, guest = false, photo = null) {
     K.plant(ox0 + 0.9, oz0 + 0.6, 1.2); solid(ox0 + 0.9, oz0 + 0.6, 0.25, 0.25, 1);
     // signs: the place's name painted up on the back wall, NO SMOKING by the door, an exit sign, a fire point
     const title = fullName(p).toUpperCase().slice(0, 26);
-    const sg = add(new THREE.PlaneGeometry(Math.min(w - 10, 18), Math.min(w - 10, 18) / 8), texMat(`hgname_${p.id}`, 512, 64, (c, W2, H2) => { c.fillStyle = '#1d2a3a'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#f2c21b'; c.fillRect(0, H2 - 6, W2, 6); c.fillStyle = '#fff'; c.font = '900 34px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(title, W2 / 2, H2 / 2 - 2); }, true), n > 1 ? -w / 2 + 3 + HB : -1, 7.4, BZ + 0.262); bx(Math.min(w - 10, 18) + 0.1, Math.min(w - 10, 18) / 8 + 0.1, 0.13, n > 1 ? -w / 2 + 3 + HB : -1, 7.4, BZ + 0.19, dark);
-    void sg;
-    add(new THREE.PlaneGeometry(0.9, 0.6), texMat('nosmoke', 96, 64, (c, W2, H2) => { c.fillStyle = '#fff'; c.fillRect(0, 0, W2, H2); c.strokeStyle = '#c62828'; c.lineWidth = 6; c.beginPath(); c.arc(W2 / 2, 26, 18, 0, 7); c.stroke(); c.beginPath(); c.moveTo(W2 / 2 - 13, 13); c.lineTo(W2 / 2 + 13, 39); c.stroke(); c.fillStyle = '#111'; c.fillRect(W2 / 2 - 12, 24, 22, 5); c.font = '900 11px Arial'; c.textAlign = 'center'; c.fillText('NO SMOKING', W2 / 2, 58); }, true), -w / 2 + 0.16, 2.0, BZ + 6).rotation.y = Math.PI / 2;
+    const SW = n > 1 ? Math.min(HB - 2, 18) : Math.min(w - 10, 18), SX = n > 1 ? -w / 2 + 3 + HB / 2 : -1; // (in the middle of the first bay: the roof's columns stand between the bays)
+    const sg = add(new THREE.PlaneGeometry(SW, SW / 8), texMat(`hgname_${p.id}`, 512, 64, (c, W2, H2) => { c.fillStyle = '#1d2a3a'; c.fillRect(0, 0, W2, H2); c.fillStyle = '#f2c21b'; c.fillRect(0, H2 - 6, W2, 6); c.fillStyle = '#fff'; c.font = '900 34px Arial'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(title, W2 / 2, H2 / 2 - 2); }, true), SX, 7.4, BZ + 0.278); bx(SW + 0.1, SW / 8 + 0.1, 0.13, SX, 7.4, BZ + 0.19, dark);
+    sg.userData.free = true;
+    const ns = add(new THREE.PlaneGeometry(0.9, 0.6), texMat('nosmoke', 96, 64, (c, W2, H2) => { c.fillStyle = '#fff'; c.fillRect(0, 0, W2, H2); c.strokeStyle = '#c62828'; c.lineWidth = 6; c.beginPath(); c.arc(W2 / 2, 26, 18, 0, 7); c.stroke(); c.beginPath(); c.moveTo(W2 / 2 - 13, 13); c.lineTo(W2 / 2 + 13, 39); c.stroke(); c.fillStyle = '#111'; c.fillRect(W2 / 2 - 12, 24, 22, 5); c.font = '900 11px Arial'; c.textAlign = 'center'; c.fillText('NO SMOKING', W2 / 2, 58); }, true), -w / 2 + 0.24, 2.0, BZ + 6); ns.rotation.y = Math.PI / 2; ns.userData.free = true; bx(0.06, 0.66, 0.96, -w / 2 + 0.185, 2.0, BZ + 6, dark); // (a board in front of the ribs)
     return { w };
   }
   let entry, exit, lit, ly = 3.6, ceil = 3.4, half, zc = 0; // (zc: a garage room's middle is this far from its door: it grew back for a long vehicle)

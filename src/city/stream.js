@@ -105,7 +105,9 @@ function buildFar() {
   }
   // one river surface over the whole region (every river sits at y = 0 in the data; ponds up on the land are class pond)
   const I = D.index, wx0 = I.tx0 * TILE - 4800, wx1 = (I.tx1 + 1) * TILE + 4800, wz0 = I.tz0 * TILE - 4800, wz1 = (I.tz1 + 1) * TILE + 4800;
-  water = new THREE.Mesh(new THREE.PlaneGeometry(wx1 - wx0, wz1 - wz0).rotateX(-Math.PI / 2), M.water);
+  // (in 800 m squares: as two triangles 60 km long its depth came out a little different every frame, and the waterline
+  // on a hull or a bank jumped up and down while the camera moved)
+  water = new THREE.Mesh(new THREE.PlaneGeometry(wx1 - wx0, wz1 - wz0, Math.ceil((wx1 - wx0) / 800), Math.ceil((wz1 - wz0) / 800)).rotateX(-Math.PI / 2), M.water);
   water.position.set((wx0 + wx1) / 2, WATER_Y, (wz0 + wz1) / 2); water.receiveShadow = true; water.matrixAutoUpdate = true; water.layers.set(STATIC_LAYER);
   scene.add(water);
 }

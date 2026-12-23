@@ -185,10 +185,11 @@ export function showMenu() {
   artAt = performance.now(); menuArt(cur ? +cur.dataset.i : undefined);
   ui.el.menu.hidden = false; ui.el.menu.classList.add('intro'); C.idleStart();
   mmQuiet = true; playBtn.focus({ preventScroll: true }); placeHi(true); mmHeader();
-  // the boot intro (index.html #intro) plays over the first menu, then fades into it and the menu runs its own entrance again
-  if (window.tatIntro?.on && !introDone) { introDone = true; window.tatIntro.done(() => { const m = ui.el.menu; m.classList.remove('intro'); void m.offsetWidth; m.classList.add('intro'); setTimeout(() => m.classList.remove('intro'), 2200); }); }
+  // the boot intro (index.html #intro) plays over the first menu. The menu's entrance runs as the intro starts to fade,
+  // still covered, and its picture stays put: run after the fade it made the whole menu blink off and on (2026-12-23)
+  let inT = setTimeout(() => ui.el.menu.classList.remove('intro'), 2200);
+  if (window.tatIntro?.on && !introDone) { introDone = true; window.tatIntro.done(() => { const m = ui.el.menu; clearTimeout(inT); m.classList.remove('intro'); void m.offsetWidth; m.classList.add('intro', 'late'); inT = setTimeout(() => m.classList.remove('intro', 'late'), 2200); }); }
   setTimeout(() => { if (C.starting) return; loading(false); fx.setMusic(true); }, 1000); // (once the menu's own picture is in) the beat keeps playing under the menu; not if a game is already loading (a mode switch goes straight on: story mode's pictures once lifted after a second)
-  setTimeout(() => ui.el.menu.classList.remove('intro'), 2200);
   if (!modePick.resume()) setTimeout(maybeShowcase, 2600);
 }
 // ---- Character: the look (the creator, src/creator.js) and the account, in one panel

@@ -65,6 +65,7 @@ function face(x, z, dx, dz, max) {
 }
 // the front door: on the wall straight ahead of the listing's door spot (p.h faces into the building)
 function frontSpot(p) {
+  if (property.isHangar(p)) { const m = property.hangarDoor(p)?.man; return m ? { ...m, h: Math.atan2(m.nx, m.nz), own: { w: 1.0, h: 2.1, col: [0.055, 0.13, 0.24], dep: 0.1 } } : null; } // (the steel door in its wall, beside the big ones)
   const [px, pz] = fwd(p.h), own = doorsDrawn('front', p.x, p.z, 11).find((d) => d.nx * px + d.nz * pz < -0.4); // (p.h faces in)
   if (own) return { ...own, h: Math.atan2(own.nx, own.nz), gy: own.y, own };
   let f = null;
@@ -439,7 +440,8 @@ export function update(dt, me) {
     for (const id of [...fix.keys()]) if (!mine.has(id) && C?.p?.id !== id) dropFixtures(id); // (sold)
   }
   for (const f of fix.values()) for (const e of [f.front, f.gar]) {
-    if (!e || e.open === e.want) continue;
+    if (!e) continue;
+    if (e.open === e.want) { door(e); continue; } // (set straight to shut under a fade or a skip: it still has to be drawn shut; it stayed hanging open, 2026-12-23)
     const rate = e === f.front ? 1 / 0.6 : property.isHangar(f.p) ? 1 / 3.4 : 1 / 1.7;
     e.open = e.want > e.open ? Math.min(1, e.open + dt * rate) : Math.max(0, e.open - dt * rate * 0.8);
     door(e);

@@ -345,7 +345,7 @@ let lastVeh = null;
 let hudOn = false;
 export function setSpeedo(v, station = '', nitro = 0, dt = 1 / 60) {
   // vehicle name, big and bottom-right for a few seconds after getting in (GTA does this)
-  if (v !== lastVeh) { lastVeh = v; if (v) { el.vehName.textContent = v.T.name; replay(el.vehName, 'on'); vehhud.reset(v); } } // (v null: just got out)
+  if (v !== lastVeh) { lastVeh = v; if (v) { el.vehName.textContent = v.nick || v.T.name; replay(el.vehName, 'on'); vehhud.reset(v); } } // (v null: just got out)
   if (!v || !vehhud.kindOf(v.T)) { if (!el.speedo.hidden) el.speedo.hidden = true; return; }
   if (!hudOn) { hudOn = true; vehhud.start(el.speedo); }
   if (el.speedo.hidden) el.speedo.hidden = false;

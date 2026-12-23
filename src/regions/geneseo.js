@@ -336,7 +336,7 @@ export default {
     // Heliport (24IL, game ~34987, 5097) is an open field with no building. So, like a farm strip: the 27.6 x 16.3 m shed
     // (Microsoft footprint) at the south end of the farm yard off Ford Rd on the east edge of town (the steel building
     // north of it is the gap-se-steel model), its long south wall onto open farmland: no trees or buildings for 200 m+.
-    { id: 'gen-hangar', name: 'Ford Road Hangar', addr: 'Ford Road', town: 'Geneseo', tier: 'hangar', price: 140000, slots: 2, x: 36703.5, z: 8555.2, h: 3.14, car: [36703.5, 8576, 0], floors: 1, sign: 'Hangar 1', field: 'GENESEO, ILLINOIS' },
+    { id: 'gen-hangar', name: 'Ford Road Hangar', addr: 'Ford Road', town: 'Geneseo', tier: 'hangar', price: 140000, slots: 2, x: 36715.5, z: 8554.5, h: 3.14, car: [36703.5, 8576, 0], floors: 1, sign: 'Hangar 1', field: 'GENESEO, ILLINOIS' },
   ],
   notes: 'Research and sources: docs/regions/geneseo.md. Trap range: no range inside Geneseo was found online; the nearest '
     + 'verified trap field is Bi-State Sportsman\'s, 571 Cleveland Rd, Colona (colona region). Ask Dain where the team shoots, '

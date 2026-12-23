@@ -58,13 +58,15 @@ export function waterMaterial(quality) {
           if (wWet > 0.05) { vec2 c = floor(q * 1.6), f = fract(q * 1.6) - 0.5; float h = fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5), ag = fract(tm * 1.3 + h), rr = length(f - (vec2(h, fract(h * 7.7)) - 0.5) * 0.4); s += normalize(f + 0.001) * sin((rr - ag * 0.45) * 42.0) * smoothstep(0.1, 0.0, abs(rr - ag * 0.45)) * (1.0 - ag) * nr * wWet * 0.9; }
           s *= (0.17 + 0.09 * wBlow) * (1.0 - 0.8 * smoothstep(40.0, 500.0, wDist)); wN = normalize(vec3(s.x, 1.0, s.y)); normal = normalize((viewMatrix * vec4(wN, 0.0)).xyz);
         }`)
+      // (a steep ripple mirrored the sky picture's green ground, below the horizon: specks of green all over the river)
+      .replace('#include <envmap_physical_pars_fragment>', THREE.ShaderChunk.envmap_physical_pars_fragment.replace(/(reflectVec = inverseTransformDirection\( ?reflectVec, viewMatrix ?\);)/, '$1 reflectVec.y = abs(reflectVec.y) + 0.03;'))
       .replace('#include <opaque_fragment>', `if (wRon > 0.0) {
           vec3 vd = normalize(vViewPosition); float fr = 0.03 + 0.97 * pow(1.0 - max(dot(vd, normal), 0.0), 5.0);
           vec4 rc = texture2D(wRefl, vRefC.xy / vRefC.w + wN.xz * vec2(0.09, 0.16)); outgoingLight = mix(outgoingLight, rc.rgb, rc.a * clamp(fr * 1.15, 0.0, 0.85) * wRon * (1.0 - wFoam));
         }
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'river3'; return m;
+  m.customProgramCacheKey = () => 'river4'; return m;
 }
 
 // ---------- the mirror ----------

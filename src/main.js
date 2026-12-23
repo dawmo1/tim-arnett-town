@@ -40,7 +40,7 @@ import { UPDATES } from './updates.js';
 import { initLife, updateLife, startle, updateAnimals } from './life.js';
 import { drawAnimals } from './animals.js';
 import { loadAssets, geometryOf } from './assets.js';
-import { animateWheels, setCarLamps, freeCarMesh, initCarEnv, updateCarEnv, carWet, warmCarType, carTypeCount, typeReady, loadRest } from './carmodel.js';
+import { animateWheels, setCarLamps, freeCarMesh, dentTick, initCarEnv, updateCarEnv, carWet, warmCarType, carTypeCount, typeReady, loadRest } from './carmodel.js';
 import { updateOccupants, emptyCar, driverOf } from './occupants.js';
 import * as jack from './jack.js'; // the way to a car's door, and pulling the driver out of it
 import { initNitro, updateNitro, nitroOf } from './nitro.js';
@@ -483,7 +483,7 @@ let lockAt = 0; // (some browsers report the pointer's jump to the middle as a f
 document.addEventListener('pointerlockchange', () => {
   locked = document.pointerLockElement === canvas; lockAt = performance.now();
   if (!locked) { mouseDown = false; if (playing && (wheelKey || radioWheelOpen())) dropWheels(); }
-  if (locked) { closePause(); imenu.close(false); } // (a click back into the game closes the interaction menu)
+  if (locked) { lockWant = false; closePause(); imenu.close(false); } // (a click back into the game closes the interaction menu)
   else if (playing && !escClosed() && !typing && !consoleOpen() && !wheelOpen && !shopOpen && !imenu.isOpen() && !phone.unlocked() && !minigames.isOpen() && !(STORY && story.ownsEsc())) openPause(); // Esc with the phone up only backs the phone
 });
 addEventListener('mousemove', (e) => {
@@ -763,7 +763,16 @@ addEventListener('blur', () => { escDown = false; });
 addEventListener('keyup', (e) => { if (e.key === 'Escape') { escDown = false; if (lockOnUp) { lockOnUp = false; if (playing && !paused && !shopOpen) lockMouse(); } } }, true);
 const escClosed = () => performance.now() - escMenuAt < 900; // (this Esc closed a menu)
 let lockOnUp = false;
-function lockMouse() { if (escDown) { lockOnUp = true; return; } try { const p = canvas.requestPointerLock?.(); p?.catch?.(() => {}); } catch { /* not allowed here */ } }
+// (the browser can refuse the mouse just after Esc or without a key press: the next key or click in play asks again. It
+// used to leave you driving with a dead mouse and the camera where it was, till you tabbed out and back: Dain 2026-12-23)
+let lockWant = false;
+function lockMouse() { if (escDown) { lockOnUp = true; return; } lockWant = true; try { const p = canvas.requestPointerLock?.(); p?.catch?.(() => {}); } catch { /* not allowed here */ } }
+const lockAgain = (e) => {
+  if (!lockWant || locked || e.key === 'Escape' || escDown || gamepad.active()) return;
+  if (!playing || paused || shopOpen || typing || consoleOpen() || wheelOpen || imenu.isOpen() || minigames.isOpen() || phone.isOpen() || document.hidden) return;
+  lockMouse();
+};
+addEventListener('keydown', lockAgain); addEventListener('mousedown', lockAgain);
 let lastWeapon = 0; // the weapon before this one: a quick tap of the wheel key swaps back to it (WHL-02)
 // what's underfoot, for the sound of a step
 function stepKind(w) {
@@ -847,7 +856,7 @@ function lockPos(t) {
 function openWheel(stash) {
   if (wheelOpen || me.dead) return;
   wheelOpen = true; mouseDown = false;
-  try { wheel.show(stash); } catch (e) { wheelOpen = false; wheel.hide(); throw e; } // (never half open: the world would stay in slow motion)
+  try { wheel.show(stash); } catch (e) { wheelOpen = false; wheel.hide(); throw e; } // (never half open)
 }
 function closeWheel(apply) {
   if (!wheelOpen) return;
@@ -2513,7 +2522,7 @@ function rideUpdate(dt) {
   me.x = v.x; me.z = v.z; me.y = Math.max(W.SWIM_Y, v.y); me.h = v.h; me.vx = v.vx || 0; me.vz = v.vz || 0; me.moveSpeed = 0;
   const p = seatPos(v, me.seat);
   me.ch.g.visible = true; me.ch.g.position.set(p.x, p.y, p.z); me.ch.g.rotation.set(0, v.h, 0);
-  if (v.T.tank && me.seat === 1) { aimRoofGun(v, dt); animateCharacter(me.ch, dt, { sit: true, weapon: 'none', ...seatAimFields(v) }); return; }
+  if (v.T.tank && me.seat === 1) { aimRoofGun(v, dt); me.ch.g.rotation.y = v.h + (v.mgY || 0); animateCharacter(me.ch, dt, { sit: true, weapon: 'none' }); return; } // (turns round with the gun)
   if (rideOf(v)) { const sa = seatAimFields(v); animateCharacter(me.ch, dt, Object.assign(ride(me.ch, v, dt, me.seat), { weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none', wmodel: WEAPONS[me.weapon].kind === 'gun' ? WEAPONS[me.weapon].model : null }, sa)); rideHands(me.ch, v, me.seat, !!sa.seatAim); return; } // (up behind the rider)
   animateCharacter(me.ch, dt, { sit: true, weapon: WEAPONS[me.weapon].kind === 'gun' ? 'gun' : 'none', wmodel: WEAPONS[me.weapon].kind === 'gun' ? WEAPONS[me.weapon].model : null, ...seatAimFields(v) });
 }
@@ -3505,6 +3514,7 @@ function updateVehicles(dt, tSec, nowMs) {
   updateTraffic(dt, tSec);
   farCarsBegin();
   const FAR = farCarDist(), cx = camera.position.x, cz = camera.position.z;
+  dentTick(); // (crumpled panels, a few a frame: carmodel.js)
   for (const v of vehicles) {
     const head = v.mesh.userData.driverHead;
     if (v.mode === 'traffic') {
@@ -4025,7 +4035,7 @@ function footUpdate(dt, fwd, side) {
   jumpKey(dt);
   if (me.move || anim.busy()) { me.gx = me.gz = 0; me.pushT = 0; }
   brawl.tickBrawl(dt); // a dodge / counter / takedown playing (people/brawl.js)
-  const sprint = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  const sprint = !wheelOpen && (keys.has('ShiftLeft') || keys.has('ShiftRight')); // (the weapon wheel up: no slow motion any more, you just walk slower and can't sprint: Dain 2026-12-23)
   if ((anim.busy() || playact.on()) && !me.move) { // an action holds you: doors, the counter, a seat, a minigame
     const sitting = anim.playing('sit') || anim.playing('stool');
     if (sitting && (fwd || side || me.sitAt?.bench?.broken)) standUp_(); // (a car took the bench out)
@@ -4056,7 +4066,7 @@ function footUpdate(dt, fwd, side) {
   const crouch = !!me.crouch && !me.swim;
   const mv = combat.meleeNow(); // throwing a punch / swinging: feet mostly planted
   const bag = !STORY && (heist.heavy() || cheist.heavy()); // (a heist cash bag: slower, no sprint)
-  const speed = (me.swim ? 2.6 : aiming ? 2.6 : crouch ? 2.0 : sprint && !bag ? 8 * drugs.sprintMul() : 4.5) * (bag ? 0.82 : 1) * (me.swim ? 1 : storms.wadeMul(me.x, me.z, me.y)) * adm.speed * (STORY ? story.rage.speed() : 1) * (mv ? combat.meleeMoveScale() : 1) * (me.swim ? 1 : (WEAPONS[me.weapon].heavy || 1) * (WEAPONS[me.weapon].mod?.move || 1));
+  const speed = (me.swim ? 2.6 : aiming ? 2.6 : crouch ? 2.0 : sprint && !bag ? 8 * drugs.sprintMul() : 4.5) * (bag ? 0.82 : 1) * (wheelOpen && !aiming && !crouch && !me.swim ? 0.55 : 1) * (me.swim ? 1 : storms.wadeMul(me.x, me.z, me.y)) * adm.speed * (STORY ? story.rage.speed() : 1) * (mv ? combat.meleeMoveScale() : 1) * (me.swim ? 1 : (WEAPONS[me.weapon].heavy || 1) * (WEAPONS[me.weapon].mod?.move || 1));
   if (sprint && crouch && fwd) me.crouch = false;
   const rx = -Math.cos(camYaw), rz = Math.sin(camYaw);
   let mx = Math.sin(camYaw) * fwd + rx * side, mz = Math.cos(camYaw) * fwd + rz * side;
@@ -4849,14 +4859,25 @@ function useHome() {
   }
   else if (s.kind === 'car') {
     const hangarMod = property.isHangar(p) && s.c.v.T.mil; // (your jet or tank: a hangar's crew does its mods, no upgrade needed)
-    if (!property.hasModShop(p) && !hangarMod) { driveOut(p, s.slot); return; }
-    choose(s.c.v.T.name, property.fullName(p), [{ label: 'Drive it out', go: () => driveOut(p, s.slot) }, { label: 'Customize', sub: hangarMod ? 'Hangar crew: paint, engine and armor' : 'Your mod shop: paint, wheels, performance and more', go: () => customizeHere(p, s) }]);
+    const rec = garage.cars()[s.slot];
+    choose(rec?.name || s.c.v.T.name, rec?.named ? s.c.v.T.name : property.fullName(p), [{ label: 'Drive it out', go: () => driveOut(p, s.slot) }, rec && { label: 'Name it', sub: rec.named ? 'Change the name you gave it' : 'Give it a name of its own', go: () => nameCar(s.slot) },
+      (property.hasModShop(p) || hangarMod) && { label: 'Customize', sub: hangarMod ? 'Hangar crew: paint, engine and armor' : 'Your mod shop: paint, wheels, performance and more', go: () => customizeHere(p, s) }]);
   } else if (s.kind === 'gunbench') useGunbench(s);
   else if (s.kind === 'modbench') {
     if (property.hasModShop(p)) { ui.flashPrompt('Walk up to a car and press E to customize it'); return; }
     openShop('Garage upgrade', [{ label: 'Mod shop', sub: 'Customize your cars right here in your garage: everything the drive-in shops do', price: property.MODSHOP_PRICE,
       buy: () => { property.buyModShop(p, () => true); closeShop(); enterHome(p, 'garage'); } }], null, { sub: property.fullName(p), close: 'Cancel' });
   }
+}
+// a name of your own for a car standing in your garage (garage.js rename)
+function nameCar(i) {
+  const c = garage.cars()[i]; if (!c) return;
+  openShop('Name your ' + TYPES[c.ti].name, [], null, { sub: `Up to ${garage.NAME_MAX} characters. Leave it empty for the model's name`, close: 'Cancel' });
+  const li = document.createElement('li'); li.innerHTML = `<form class="nameCar"><input maxlength="${garage.NAME_MAX}" autocomplete="off" spellcheck="false" aria-label="Name"><button type="submit"><span>Save<small></small></span></button></form>`;
+  document.getElementById('shopItems').append(li);
+  const f = li.firstChild, inp = f.querySelector('input'), note = f.querySelector('small'); inp.value = c.named ? c.name : ''; inp.placeholder = TYPES[c.ti].name; inp.focus(); inp.select();
+  inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); closeShop(); } }); // (typing stays out of the game's keys)
+  f.addEventListener('submit', (e) => { e.preventDefault(); const bad = garage.rename(i, inp.value); if (bad) { note.textContent = bad; inp.focus(); return; } saveNow(); closeShop(); ui.flashPrompt(inp.value.trim() ? `Named it ${garage.cars()[i].name}` : 'Back to its own name'); });
 }
 // the mod menu on a car standing in your garage; what you buy goes straight onto the stored car
 function customizeHere(p, s) {
@@ -5442,8 +5463,8 @@ fur.initFurniture({ pay: (n, why) => payFromBank(n, why), saved: () => markDirty
 fur.setPlaces(() => property.owned());
 // the drive-in mod shops (modshop.js): the door, the drive in and out, the workshop round the mod menu
 modshop.initModshop(scene, { open: (v, o) => bodyShop(v, o), lock: () => { keys.clear(); mouseDown = false; aiming = false; me.lockOn = null; }, fade: (on) => { fadeEl.style.opacity = on ? '1' : '0'; },
-  seat: (v, dt) => shopSeat(v, dt), camYaw: (h) => { camYaw = h; }, outside: (o) => { me.outside = o; }, myCar: () => (me.seat ? null : me.veh),
-  place: (x, y, z, h) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; camYaw = h; me.ch.g.position.set(x, y, z); }, uid: () => net.uid,
+  seat: (v, dt) => shopSeat(v, dt), camYaw: (h) => { camYaw = h; camPitch = 0.12; resetCamDist(); }, outside: (o) => { me.outside = o; }, myCar: () => (me.seat ? null : me.veh),
+  place: (x, y, z, h) => { me.x = x; me.y = y; me.z = z; me.h = h; me.vy = me.vx = me.vz = 0; camYaw = h; camPitch = 0.12; resetCamDist(); me.ch.g.position.set(x, y, z); }, uid: () => net.uid,
   clear: (x, z, h, T, ign) => clearAmbient(x, z, h, T, ign), body: () => me.ch.g });
 // Unoccupied townspeople's cars (our own traffic, parked cars) in a box are taken away, for a car about to appear there
 // behind a fade (the mod shop drive-out). Players' cars and other players' traffic are left alone.
@@ -5999,7 +6020,6 @@ function update(dt, t) {
     dt *= combat.timeScale();
   }
   if (adm.neverWanted && wanted.stars) resetWanted();
-  if (wheelOpen && (STORY || remotes.size === 0)) dt *= STORY ? 0.15 : 0.35; // slow motion while choosing a weapon: full in story mode, a little online alone (WHL-01)
   else if (aiming && !me.veh && !me.dead && remotes.size === 0) dt *= drugs.aimSlow(); // high on kush or snow: aiming slows the world (solo only)
   if (me.dead && remotes.size === 0) { const k = (performance.now() - me.deadAt) / 1000; dt *= k < 3 ? 0.28 : Math.min(1, 0.28 + (k - 3) * 0.5); }
   const nowMs = net.now(), tSec = nowMs / 1000;
@@ -6030,7 +6050,7 @@ function update(dt, t) {
   if (wasHost && !isHost) setCops(null); // another player's group took over: drop our copy of the cops
   updateVehicles(dt, tSec, nowMs);
   poseForMinigame();
-  updatePlayer(wheelOpen && !STORY && remotes.size > 0 ? dt * 0.6 : dt); // (the wheel up with other players about: only you slow down, the shared world runs on)
+  updatePlayer(dt);
   if (me.ch.held) { gunmods.dress(me.ch.held, me.ch.heldName, gmCode(me.weapon)); gunmods.beams(me.ch.held, weather.night, laserRay, scene); }
   if (me.veh?.mesh) { me.veh.mesh.position.set(me.veh.x, me.veh.y, me.veh.z); me.veh.mesh.rotation.y = me.veh.h; } // (driving moved it after updateVehicles placed its model: draw the car where it is now, with you in it)
   updateDrunk(dt);

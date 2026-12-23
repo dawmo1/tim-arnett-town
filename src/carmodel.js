@@ -1220,7 +1220,7 @@ export function animateWheels(v, dt, ground = null) {
 // ---------- damage: dents, a crumpled hood ----------
 // A dented mesh gets its own copy of the geometry plus the factory positions / normals, so repair can undo it.
 // freeCarMesh: when a car goes for good, those copies are freed (they stayed on the GPU for every dented car before).
-export function freeCarMesh(root) { root?.traverse((o) => { if (o.userData.own) o.geometry.dispose(); const mg = o.isLOD && o.mg; if (mg && !mg.freed) { mg.freed = true; tplFree(mg.key, mg.warm); } }); for (const v of dentedCars) if (v.mesh === root) dentedCars.delete(v); }
+export function freeCarMesh(root) { if (root) forgetDents(root); root?.traverse((o) => { if (o.userData.own) o.geometry.dispose(); const mg = o.isLOD && o.mg; if (mg && !mg.freed) { mg.freed = true; tplFree(mg.key, mg.warm); } }); for (const v of dentedCars) if (v.mesh === root) dentedCars.delete(v); }
 const dentedCars = new Set();
 function pruneDented() { for (const v of dentedCars) if (!v.mesh || !v.mesh.parent || v.exploded) dentedCars.delete(v); }
 function own(m) {
@@ -1277,18 +1277,43 @@ function wheelRoom(wheels, p) {
   }
   return k;
 }
-// push vertices of every panel near car-local point (lx, ly, lz) inward along (nx, ny, nz), with falloff
+// push vertices of every panel near car-local point (lx, ly, lz) inward along (nx, ny, nz), with falloff.
+// The bending is spread over the next few frames (dentTick, DENT_MS of each): a car is a hundred thousand corners, and
+// bending the lot in the frame of the hit was the stutter in every crash (Dain, 2026-12-23).
+const DENT_MS = 2, bends = []; // bends: { v, m, hits: [[lx, ly, lz, nx, ny, nz, depth, radius], ...] }, a panel each
 export function dent(v, lx, ly, lz, nx, nz, depth, radius = 1.0, ny = -0.15) {
   const P = v.mesh.userData.parts; if (!P || !P.model) return;
   // each dented car keeps its own copy of the panels: only so many at once (fewest on Low)
   if (!P.dented) { pruneDented(); if (dentedCars.size >= dentCap) return; P.dented = true; dentedCars.add(v); }
-  const root = v.mesh.userData.body.children[0];
-  root.updateWorldMatrix(true, true);
-  // the wheels in the body's frame: a wing over a tyre is only pushed in as far as it stays clear of it
-  const rootInv = root.matrixWorld.clone().invert();
-  const wheels = P.wheels.filter((w) => w.userData.r).map((w) => { w.getWorldPosition(wv).applyMatrix4(rootInv); return { x: wv.x, y: wv.y, z: wv.z, r: w.userData.r }; });
-  for (const m of P.meshes) {
-    if (!m.parent) continue; // (the cabin's lining and seats give way with the metal: left alone they came through it)
+  const hit = [lx, ly, lz, nx, ny, nz, depth, radius];
+  for (const m of P.meshes) { // (the cabin's lining and seats give way with the metal: left alone they came through it)
+    if (!m.parent) continue;
+    const j = bends.find((q) => q.m === m); if (j) j.hits.push(hit); else bends.push({ v, m, hits: [hit] });
+  }
+}
+export const forgetDents = (root) => { for (let i = bends.length - 1; i >= 0; i--) if (bends[i].v.mesh === root) bends.splice(i, 1); };
+const rootInv = new THREE.Matrix4();
+// once a frame (main.js): the panels waiting to be bent, as many as fit in the time
+export function dentTick(ms = DENT_MS) {
+  if (!bends.length) return;
+  const t0 = performance.now(); let car = null, wheels = null, root = null, n = 0;
+  while (n < bends.length && (n === 0 || performance.now() - t0 < ms)) {
+    const { v, m, hits } = bends[n++];
+    if (car !== v) {
+      car = v; root = v.mesh?.userData.body?.children[0]; if (!root || !v.mesh.userData.parts?.wheels) { car = root = null; continue; } root.updateWorldMatrix(true, true);
+      // the wheels in the body's frame: a wing over a tyre is only pushed in as far as it stays clear of it
+      rootInv.copy(root.matrixWorld).invert();
+      wheels = v.mesh.userData.parts.wheels.filter((w) => w.userData.r).map((w) => { w.getWorldPosition(wv).applyMatrix4(rootInv); return { x: wv.x, y: wv.y, z: wv.z, r: w.userData.r }; });
+    }
+    let on = m; while (on && on !== root) on = on.parent; // (knocked off since: it flies as it is)
+    if (on) bendMesh(m, root, wheels, hits);
+  }
+  bends.splice(0, n);
+}
+function bendMesh(m, root, wheels, hits) {
+  let moved = false;
+  toRoot.multiplyMatrices(rootInv, m.matrixWorld);
+  for (const [lx, ly, lz, nx, ny, nz, depth, radius] of hits) {
     tmp.set(lx, ly, lz); root.localToWorld(tmp); m.worldToLocal(tmp);
     dir.set(lx + nx, ly + ny, lz + nz); root.localToWorld(dir); m.worldToLocal(dir); dir.sub(tmp).normalize(); // push direction in this mesh's frame
     const g = m.geometry;
@@ -1297,15 +1322,13 @@ export function dent(v, lx, ly, lz, nx, nz, depth, radius = 1.0, ny = -0.15) {
     const small = g.boundingSphere.radius < 0.3 && m.userData.mn !== 'plate'; // (mirrors, handles, lamps: bent they'd only smear, so they move in whole with the metal round them; a plate bends)
     own(m);
     const pos = m.geometry.attributes.position, a = pos.array, o = m.userData.pos0, r2 = radius * radius;
-    let moved = false;
-    toRoot.multiplyMatrices(rootInv, m.matrixWorld);
     if (small) {
       const c = m.geometry.boundingSphere?.center || g.boundingSphere.center, S = m.userData.shift || (m.userData.shift = [0, 0, 0]);
       const cx = c.x + S[0] - tmp.x, cy = c.y + S[1] - tmp.y, cz = c.z + S[2] - tmp.z, d2 = cx * cx + cy * cy * 0.6 + cz * cz; if (d2 > r2) continue;
       wv.copy(c).applyMatrix4(toRoot);
       const k = (1 - d2 / r2) * depth * bumpy(wv.x, wv.y, wv.z) * wheelRoom(wheels, wv);
       S[0] += dir.x * k; S[1] += dir.y * k; S[2] += dir.z * k;
-      const e = Math.hypot(...S); if (e > MAX_DENT) for (let q = 0; q < 3; q++) S[q] *= MAX_DENT / e;
+      const e = Math.hypot(S[0], S[1], S[2]); if (e > MAX_DENT) for (let q = 0; q < 3; q++) S[q] *= MAX_DENT / e;
       for (let i = 0; i < a.length; i++) a[i] = o[i] + S[i % 3];
       pos.needsUpdate = true; continue;
     }
@@ -1323,8 +1346,18 @@ export function dent(v, lx, ly, lz, nx, nz, depth, radius = 1.0, ny = -0.15) {
       a[i3] = o[i3] + ex; a[i3 + 1] = o[i3 + 1] + ey; a[i3 + 2] = o[i3 + 2] + ez;
       moved = true;
     }
-    if (moved) { pos.needsUpdate = true; bentNormals(m); }
   }
+  if (moved) { m.geometry.attributes.position.needsUpdate = true; bentNormals(m); }
+}
+// A crashed car for the loading screen's shader warm-up (hub/graphics.js): its panels on their own, cracked glass,
+// scraped paint. A player's first crash used to compile these in the middle of it.
+export function crashedCar(ti) {
+  const m = buildCarMesh(ti, 0x808080, { warm: true }); if (!m) return null;
+  const P = m.userData.parts; if (!P?.model) return m;
+  const v = { mesh: m, T: { len: 4.6, wid: 1.9 }, dz: { f: 40, b: 40, l: 40, r: 40 } };
+  for (const q of P.meshes) own(q);
+  scuffCar(v); for (const q of P.glass) q.material = CRACKED();
+  return m;
 }
 // Dents from the damage each side has taken (v.dz), for the hits this screen didn't see itself (other players' cars,
 // a car that was out of sight): a few dents spread along that side, placed from the car's id so they don't jump about.
@@ -1385,6 +1418,7 @@ export function crumple(v, amt) {
 }
 // back to factory shape (Arnett Auto)
 export function unDent(v) {
+  forgetDents(v.mesh);
   v.mesh.userData.body.traverse((m) => {
     const o = m.userData && m.userData.pos0; if (!o) return;
     const g = m.geometry; g.attributes.position.array.set(o); g.attributes.position.needsUpdate = true;
