@@ -57,8 +57,7 @@ function drawCar(v, w, h, nitro, blink, geared, mph) {
   const T = v.T, X = w - 8;
   // the speed: big and slanted, with the empty hundreds showing faintly
   const n = String(Math.round(S.sp)), red = geared && S.rpm > 0.9;
-  g.save(); g.transform(1, 0, -0.16, 1, 12, 0); txt('MPH', X, 58, 17, DIM, 'right', 700, 28); font(66, 800); const x1 = X - 38, wd = g.measureText('0').width; g.textAlign = 'right';
-  g.fillStyle = 'rgba(255,255,255,.13)'; g.fillText('0'.repeat(Math.max(0, 3 - n.length)), x1 - wd * n.length, 58); txt(n, x1, 58, 66, WHITE, 'right', 800); g.restore();
+  g.save(); g.transform(1, 0, -0.16, 1, 12, 0); txt('MPH', X, 58, 17, DIM, 'right', 700, 28); txt(n, X - 38, 58, 66, WHITE, 'right', 800); g.restore();
   // the gear, or what sort of thing this is
   const G = !geared ? '' : v.gearN === -1 ? 'R' : mph < 1 && !(v.rpm > 0.2) ? 'N' : String(v.gearN || 1); if (G !== S.gear) { S.gear = G; S.pop = 1; }
   if (G) { const px = 30 + 9 * S.pop; txt(G, 25, 57, px, red && blink ? RED : AMBER, 'center', 800); txt('GEAR', 25, 24, 11, DIM, 'center'); }

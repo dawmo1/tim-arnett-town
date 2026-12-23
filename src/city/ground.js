@@ -18,6 +18,7 @@ const list = (a) => a.map((v) => (typeof v === 'number' ? (Number.isInteger(v) ?
 const ROUGH = 'roughnessFactor = clamp(gRough, 0.05, 1.0);'; // (mats.js weatherPatch puts it before the rain)
 const COMMON = `${CITY_GLSL}
   varying vec3 vGp; vec3 gN = vec3(0.0); float gRough = 0.92;
+  float gSq(float v) { return v * v; } // (pow() of something below nothing is no number on some graphics chips)
   float gMac(vec2 p) { return texture2D(wxMac, p).g; }
   #ifdef LITE
   #define gFine(p) 0.42
@@ -84,7 +85,7 @@ export function streetMaterial(opt = {}) {
         c *= base * (0.9 + 0.2 * n1) * (0.88 + 0.24 * n3); float shine = 0.0;
         if (hw > 0.0) {
           float x = r.x, s = r.y, lw = 2.0 * hw / lanes, li = floor((x + hw) / lw), l = (fract((x + hw) / lw) - 0.5) * lw;
-          float tr = exp(-pow((abs(l) - 0.82) / 0.3, 2.0)), oil = exp(-pow(l / 0.3, 2.0));
+          float tr = exp(-gSq((abs(l) - 0.82) / 0.3)), oil = exp(-gSq(l / 0.3));
           c *= 1.0 - tr * (0.08 + 0.2 * n2); c *= 1.0 - oil * 0.3 * smoothstep(0.35, 0.75, n1); c *= 1.0 + 0.1 * (1.0 - tr) * (n3 - 0.3); shine = tr * 0.12 + oil * 0.1;
           if (conc) { float j = max(ln(fract(s / 4.6 + 0.5) * 4.6 - 2.3, 0.03, pr.y), ln(l - sign(l) * lw * 0.5, 0.025, pr.x)); c *= 1.0 - 0.65 * j; c *= 0.94 + 0.12 * cyH(vec2(li, floor(s / 4.6)) + sd * 91.0); }
           else {
@@ -102,9 +103,9 @@ export function streetMaterial(opt = {}) {
         } else { float cr = ln(gFine(p * 0.0125) - 0.5, 0.004 + pw * 0.02, 0.004 + pw * 0.02) * near; c *= 1.0 - 0.5 * cr * step(0.4, n3); if (kind == 5) { float o = smoothstep(0.62, 0.8, n2); c *= 1.0 - 0.3 * o; shine += o * 0.15; } }
         rg = nr.b - shine * 1.6;
       } else if (kind == 2 || kind == 10) { vec2 q = kind == 2 ? vec2(r.y, r.x) : r; vec2 qx = kind == 2 ? rx.yx : rx, qy = kind == 2 ? ry.yx : ry; if (hw == 0.0 && kind == 2) { q = p; qx = dx; qy = dy; } c = gT(${S('brickDark')}, q, nr, qx, qy) * base * (0.75 + 0.5 * n1); rg = nr.b;
-        if (hw > 0.0) { float l = (fract((r.x + hw) / (2.0 * hw / lanes)) - 0.5) * 2.0 * hw / lanes; c *= 1.0 - 0.22 * exp(-pow((abs(l) - 0.82) / 0.35, 2.0)); } }
+        if (hw > 0.0) { float l = (fract((r.x + hw) / (2.0 * hw / lanes)) - 0.5) * 2.0 * hw / lanes; c *= 1.0 - 0.22 * exp(-gSq((abs(l) - 0.82) / 0.35)); } }
       else if (kind == 3 || kind == 4) { int L = kind == 3 ? ${S('gravel')} : ${S('dirt')}; c = gT(L, p, nr, dx, dy) * base * (0.8 + 0.4 * n1); rg = nr.b;
-        if (hw > 0.0) { float x = abs(r.x), tr = exp(-pow((mod(x, 1.9) - 0.9) / 0.35, 2.0)); c *= 0.9 + 0.22 * tr; vec3 n9; vec3 g = gT(${S('grass')}, p, n9, dx, dy) * vec3(0.105, 0.145, 0.038); float q = max(smoothstep(0.5, 0.0, hw - x + (n2 - 0.5) * 1.2), kind == 4 ? 0.8 * smoothstep(0.45, 0.15, x + (n2 - 0.5) * 0.5) : 0.0); c = mix(c, g, q); } }
+        if (hw > 0.0) { float x = abs(r.x), tr = exp(-gSq((mod(x, 1.9) - 0.9) / 0.35)); c *= 0.9 + 0.22 * tr; vec3 n9; vec3 g = gT(${S('grass')}, p, n9, dx, dy) * vec3(0.105, 0.145, 0.038); float q = max(smoothstep(0.5, 0.0, hw - x + (n2 - 0.5) * 1.2), kind == 4 ? 0.8 * smoothstep(0.45, 0.15, x + (n2 - 0.5) * 0.5) : 0.0); c = mix(c, g, q); } }
       else if (kind == 13) { // a field: rows of leaves over bare soil, 30 inches apart (hw < 1: how tall / full the crop is)
         float d = abs(fract(r.x / 0.762) - 0.5) * 0.762, full = (0.13 + 0.17 * hw) * (1.0 - 0.5 * wxDorm); vec3 n9, soil = gT(${S('dirt')}, p, n9, dx, dy) * vec3(0.105, 0.072, 0.046); vec3 lf = gT(${S('meadow')}, r * 1.7, nr, rx * 1.7, ry * 1.7); float lum = dot(lf, vec3(0.333)); vec2 g = vec2(r.x * 4.0, r.y * 2.6);
         float edge = full * (0.75 + 0.5 * gFine(r * vec2(0.31, 0.23)) + 0.25 * (lum - 1.0)), k = clamp((edge - d) / max(pr.x, 0.03) + 0.5, 0.0, 1.0); k = mix(k, clamp(edge * 2.0 / 0.762, 0.0, 1.0), smoothstep(0.25, 0.8, pr.x));

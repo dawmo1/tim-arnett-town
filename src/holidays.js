@@ -72,7 +72,8 @@ function buildXmas(px, pz) {
   mats();
   const g = new THREE.Group(); g.name = 'xmas';
   const bulbs = [], wires = [];
-  // strings across the streets: every ~22 m along the town-centre streets within 260 m, between the two kerbs at 6 m
+  // strings across the streets, about every 22 m, tied to a building's wall at both ends (Dain, 2026-12-23: strung kerb to
+  // kerb they hung in the air on streets of houses): both walls within 7 m of the kerb, or no string
   const seen = new Set();
   for (const id of W.edgesNear ? W.edgesNear(px, pz, 260) : []) {
     if (seen.has(id)) continue; seen.add(id);
@@ -86,9 +87,10 @@ function buildXmas(px, pz) {
       if (Math.hypot(x - px, z - pz) > 260 || W.noGo(x, z)) continue;
       const L = Math.hypot(bx - ax, bz - az) || 1, nx = -(bz - az) / L, nz = (bx - ax) / L, half = e.width / 2 + 0.6;
       const y0 = W.groundHeight(x, z) + 6.2, sag = 0.9;
-      const p0 = { x: x + nx * half, z: z + nz * half }, p1 = { x: x - nx * half, z: z - nz * half };
-      if (W.rayBuildings(p0.x, y0, p0.z, -nx, 0, -nz, half * 2) < half * 2 - 0.3) continue; // (a wall in the way: no string)
-      const N = Math.max(6, Math.round(half * 2 / 0.75)), ci = Math.floor(hash(x, z) * 3);
+      const wall = (k) => { const r = half + 7, d = Math.min(W.rayBuildings(x, y0, z, nx * k, 0, nz * k, r), W.rayBuildings(x, y0 + 0.5, z, nx * k, 0, nz * k, r)); return d < half - 0.4 || d > r - 0.1 ? 0 : d; };
+      const w0 = wall(1), w1 = w0 && wall(-1); if (!w1) continue;
+      const p0 = { x: x + nx * w0, z: z + nz * w0 }, p1 = { x: x - nx * w1, z: z - nz * w1 };
+      const N = Math.max(6, Math.round((w0 + w1) / 0.75)), ci = Math.floor(hash(x, z) * 3);
       for (let k = 0; k <= N; k++) {
         const u = k / N, y = y0 - sag * 4 * u * (1 - u);
         bulbs.push([p0.x + (p1.x - p0.x) * u, y - 0.1, p0.z + (p1.z - p0.z) * u, XCOL[(k + ci) % XCOL.length]]);
@@ -125,7 +127,7 @@ function buildXmas(px, pz) {
     g.add(t);
   }
   scene.add(g);
-  return { group: g, at: { x: px, z: pz } };
+  return { group: g, at: { x: px, z: pz }, n: builtTiles.size, t: performance.now() };
 }
 
 // ---------- Halloween ----------
@@ -243,7 +245,8 @@ export function updateHolidays(dt, c) {
     if (h === 'xmas') {
       const tc = townCentre(p.x, p.z);
       if (!tc) { if (xmas) { scene.remove(xmas.group); xmas = null; } }
-      else if (!xmas || Math.hypot(xmas.at.x - p.x, xmas.at.z - p.z) > 140) { if (xmas) scene.remove(xmas.group); xmas = buildXmas(p.x, p.z); }
+      else if (!xmas || Math.hypot(xmas.at.x - p.x, xmas.at.z - p.z) > 140 || (xmas.n !== builtTiles.size && performance.now() - xmas.t > 6000)) { // (new buildings in: more walls to tie to)
+        if (xmas) scene.remove(xmas.group); xmas = buildXmas(p.x, p.z); }
     }
     if (h === 'halloween') {
       costumeProps();

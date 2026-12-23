@@ -28,7 +28,7 @@ export function initPrecip(s) {
     float up = step(0.5, fract(float(gl_InstanceID) * 0.5) * 2.0), a = clamp((t - spot.w) / 0.32, 0.0, 1.0); vec3 p = spot.xyz; vK = up;
     if (up < 0.5) p += vec3(position.x, 0.0, position.y - 0.5) * (0.05 + 0.2 * a); else { vec3 s = normalize(vec3(eye.z - p.z, 0.0, p.x - eye.x)); p += s * position.x * (0.04 + 0.1 * a) + vec3(0.0, position.y * (0.05 + 0.13 * sin(a * 3.14)), 0.0); }
     vQ = vec2(position.x * 2.0, up < 0.5 ? position.y * 2.0 - 1.0 : position.y); vA = (1.0 - a) * step(0.001, a) * (1.0 - smoothstep(10.0, 20.0, distance(eye, p))); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
-  `uniform vec3 col; varying vec2 vQ; varying float vA; varying float vK; void main() { float r = length(vQ), a = vK < 0.5 ? smoothstep(0.55, 0.85, r) * smoothstep(1.0, 0.9, r) : (1.0 - vQ.y) * smoothstep(0.9, 0.3, abs(abs(vQ.x) - 0.45 * vQ.y)) * 0.8; gl_FragColor = vec4(col, a * vA * 0.6); ${OUT} }`));
+  `uniform vec3 col; varying vec2 vQ; varying float vA; varying float vK; void main() { float r = length(vQ), a = vK < 0.5 ? smoothstep(0.55, 0.85, r) * smoothstep(1.0, 0.9, r) : (1.0 - vQ.y) * (1.0 - smoothstep(0.06, 0.3, abs(abs(vQ.x) - 0.25 - 0.55 * vQ.y))) * 0.8; gl_FragColor = vec4(col, a * vA * 0.6); ${OUT} }`));
   for (const m of [rain, snow, splash]) { m.frustumCulled = false; m.visible = false; m.renderOrder = 6; scene.add(m); }
 }
 // amount of rain and snow 0-1, light 0-1 (how bright the air is), ground(x, z) the height of what the rain lands on

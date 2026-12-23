@@ -55,7 +55,7 @@ import * as perfStats from '../perfwatch.js';
 import { M as cityMats } from '../city/mats.js';
 import { setNamesRenderer } from '../city/names.js';
 import * as act from '../activities/index.js';
-import { ScenePass } from '../ao.js';
+import { ScenePass, CLEAN } from '../ao.js';
 import { warmDoorway } from '../doorway.js';
 import { warmInst as entryInst, warmLobby } from '../entrydoors.js';
 import { loadSurfaces, warmSurf, setDetail } from '../matlib.js';
@@ -141,9 +141,12 @@ composer.addPass(plainPass); composer.addPass(richPass);
 // clamp blown-out pixels (shiny glass/wet road at a grazing angle) before bloom spreads them into black squares
 const clampPass = new ShaderPass({ uniforms: { tDiffuse: { value: null } },
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv; void main() { vec4 c = texture2D(tDiffuse, vUv); c.rgb = min(c.rgb, vec3(40.0)); if (c.r != c.r || c.g != c.g || c.b != c.b) c.rgb = vec3(0.0); gl_FragColor = c; }' });
+  fragmentShader: `uniform sampler2D tDiffuse; varying vec2 vUv; ${CLEAN} void main() { gl_FragColor = clean(tDiffuse, vUv); }` });
 composer.addPass(clampPass);
 export const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.5, 0.88);
+// three.js cuts its blur off at one sigma, still 60% strong there, so a small bright dot (a bulb, a wet glint) glowed as a
+// square. The same reach with the curve falling to nothing at the edge: round.
+for (const m of bloom.separableBlurMaterials) { const c = m.uniforms.gaussianCoefficients.value, n = c.length; for (let i = 0; i < n; i++) c[i] = Math.exp(-0.5 * (i / (n * 0.42)) ** 2); }
 composer.addPass(bloom);
 // Medium blurs its glow at a third of the screen size instead of half (about 2.3x fewer pixels through the bright
 // pass and the five blur levels); its bright pass averages 4 taps so small lamps don't flicker between pixels.
@@ -152,6 +155,7 @@ let bloomScale = 1;
   hp.uniforms.uTexel = { value: new THREE.Vector2(1 / 512, 1 / 512) };
   hp.fragmentShader = `uniform sampler2D tDiffuse; uniform vec3 defaultColor; uniform float defaultOpacity; uniform float luminosityThreshold; uniform float smoothWidth; uniform vec2 uTexel; varying vec2 vUv;
     vec4 bright(vec2 uv) { vec4 texel = texture2D(tDiffuse, uv); float v = dot(texel.xyz, vec3(0.299, 0.587, 0.114));
+      texel.rgb *= min(1.0, 14.0 / max(0.001, max(texel.r, max(texel.g, texel.b)))); // (one blown-out wet pixel isn't a lamp)
       return mix(vec4(defaultColor.rgb, defaultOpacity), texel, smoothstep(luminosityThreshold, luminosityThreshold + smoothWidth, v)); }
     void main() {
       #ifdef BOX4

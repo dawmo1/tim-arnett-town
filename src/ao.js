@@ -5,6 +5,15 @@
 import * as THREE from 'three';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
+// A pixel that came out as no number at all (a normal of no length, a power of something below nothing at a triangle's
+// edge): read by its bits, since a graphics chip may turn it into a real number in min() and may drop a `c != c` test (on
+// Apple's it became full white, and the bloom blew it up into a flashing square). It takes the picture round it instead.
+export const CLEAN = `bool bad(vec3 c) { return any(equal(floatBitsToUint(c) & uvec3(0x7f800000u), uvec3(0x7f800000u))); }
+  vec4 clean(sampler2D t, vec2 uv) { vec4 c = texture2D(t, uv); if (!bad(c.rgb)) return vec4(clamp(c.rgb, 0.0, 40.0), c.a);
+    vec2 px = 1.5 / vec2(textureSize(t, 0)); vec3 s = vec3(0.0); float n = 0.0;
+    for (int i = 0; i < 8; i++) { float a = float(i) * 0.7854; vec3 q = texture2D(t, uv + vec2(cos(a), sin(a)) * px * (i > 3 ? 2.0 : 1.0)).rgb; if (!bad(q)) { s += clamp(q, 0.0, 4.0); n += 1.0; } }
+    return vec4(s / max(n, 1.0), 1.0); }
+`;
 const VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const DEPTH = `uniform highp sampler2D tDepth; uniform vec2 uNF; uniform vec2 uTan;
   float eyeZ(vec2 uv) { float d = texture2D(tDepth, uv).r; return uNF.x * uNF.y / (uNF.y - d * (uNF.y - uNF.x)); }`;
@@ -23,9 +32,9 @@ const AO_FS = `precision highp float; varying vec2 vUv; uniform vec2 uPx; ${DEPT
     }
     gl_FragColor = vec4(mix(clamp(1.0 - occ * 2.1 / float(TAPS), 0.0, 1.0), 1.0, smoothstep(45.0, 90.0, z)));
   }`;
-const MIX_FS = `precision highp float; varying vec2 vUv; uniform sampler2D tCol, tAo; uniform vec2 uPx; uniform float uAo; ${DEPTH}
+const MIX_FS = `precision highp float; varying vec2 vUv; uniform sampler2D tCol, tAo; uniform vec2 uPx; uniform float uAo; ${DEPTH} ${CLEAN}
   void main() {
-    vec4 c = texture2D(tCol, vUv); c.rgb = min(c.rgb, vec3(40.0)); if (c.r != c.r || c.g != c.g || c.b != c.b) c.rgb = vec3(0.0); // (blown-out pixels: see hub/graphics.js)
+    vec4 c = clean(tCol, vUv);
     if (uAo > 0.0) {
       float z = eyeZ(vUv), s = 0.0, w = 0.0;
       if (z < 90.0) {

@@ -32,6 +32,8 @@ if (!SC.fog_vertex.includes('vFogPos')) {
 			fogC += directionalLights[ 0 ].color * ( fs * fs * fs * fs * fs * fs * fs * fs * 0.055 );
 		#endif
 	}
+	// (a pixel that came out as no number, at a triangle's edge: the air's colour, or it flashed white: ao.js CLEAN)
+	if ( any( equal( floatBitsToUint( gl_FragColor.rgb ) & uvec3( 0x7f800000u ), uvec3( 0x7f800000u ) ) ) ) gl_FragColor.rgb = fogC * 0.4;
 	gl_FragColor.rgb = mix( gl_FragColor.rgb, fogC, fogFactor );
 #endif
 `;
