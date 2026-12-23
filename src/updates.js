@@ -4,6 +4,13 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '1.1.01', date: '2026-12-23', title: 'New intro, cleaner nights', items: [
+    'A brand new intro when the game starts: real shots from around town, then the gold TATV logo slams in.',
+    'Fixed the white squares that flashed on the road and in the air at night, worst in the rain and at speed.',
+    'December light strings only hang where there are buildings to hold them up, so none float over streets of houses.',
+    'The loading bridge sits in the corner under the logo, moves smoothly, and 100% now means you are in. The spinning circle is gone and the loading pictures hold still.',
+    'The faint zeros in front of your speed are gone.',
+  ] },
   { v: '1.1.00', date: '2026-12-22', title: 'Smoother driving, fuller towns', items: [
     'Cars are faster and turn much harder, even past 30 mph. Bikes turn far tighter too, and riders hold the handlebars and lean into corners.',
     'A new vehicle display. Planes and helicopters get their own, with height, heading and help lining up a landing. Bikes have none.',

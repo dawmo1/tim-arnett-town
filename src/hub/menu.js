@@ -159,15 +159,13 @@ function startNews() {
   newsEl.textContent = lines.join('   ·   ');
   newsEl.style.setProperty('--dur', Math.round(newsEl.textContent.length / 5.5) + 's'); // ~ 60 px a second
 }
-// The backdrop: the loading screen's pictures (the same shuffled bag), each slowly panning and zooming (Ken Burns)
-// and cross-fading into the next every few seconds. The 3D city isn't drawn behind the menu at all (frame() skips it),
+// The backdrop: the loading screen's pictures (the same shuffled bag), still, cross-fading into the next every few seconds. The 3D city isn't drawn behind the menu at all (frame() skips it),
 // it only keeps building the streets where you're likely to start.
 const mmArt = ui.el.menu.querySelector('.mmArt');
-let artN = 0, artAt = 0;
+let artAt = 0;
 function menuArt(i = window.tatNextArt()) {
-  const sl = window.tatSlide(i); // two layers that drift apart, like the loading screen (index.html)
+  const sl = window.tatSlide(i);
   Promise.all([...sl.querySelectorAll('img')].map((im) => im.decode().catch(() => {}))).then(() => {
-    if (artN++ % 2) sl.classList.add('rev'); // (every other one pulls back instead of pushing in)
     mmArt.append(sl);
     requestAnimationFrame(() => requestAnimationFrame(() => sl.classList.add('on')));
     const old = [...mmArt.children].slice(0, -1);

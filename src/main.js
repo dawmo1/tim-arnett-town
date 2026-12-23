@@ -240,13 +240,13 @@ initGraphics({ get creator() { return creator; }, get vehicles() { return vehicl
   get paused() { return paused; } });
 function matrixPass() { sceneMatrices(scene, false); } // (once a frame, before the draw; a function of its own: tools/perf times it)
 
-// ---------- loading screen (TAT V): drifting full-screen art, the logo, a tip and a spinner ----------
+// ---------- loading screen (TAT V): still full-screen art, the logo, a tip and a spinner ----------
 // It covers the whole screen, so half-built streets never show. fade: just black + spinner (respawns).
 const loader = document.getElementById('loader'), slidesEl = loader.querySelector('.slides');
 // pictures come from a shuffled bag shared with index.html (which shows the first one before this code loads)
 let artK = 0, artTimer = 0, loaderOut = 0, starting = false; // (starting: a game is loading, so the menu's own timers leave the loading pictures alone)
 function nextArt() {
-  const sl = window.tatSlide(window.tatNextArt()); // (its two layers: index.html)
+  const sl = window.tatSlide(window.tatNextArt());
   Promise.all([...sl.querySelectorAll('img')].map((im) => im.decode().catch(() => {}))).then(() => {
     if (loader.hidden || loader.classList.contains('fade')) return;
     slidesEl.append(sl);
@@ -265,7 +265,7 @@ function loading(on, label = '', mode = 'art') {
   loader.classList.toggle('fade', mode === 'fade'); loader.classList.toggle('menu', mode === 'menu');
   const tip = loader.querySelector('.tip'); tip.textContent = '';
   if (label) { const sm = document.createElement('small'); sm.textContent = label; tip.prepend(sm); }
-  loadProgress(0);
+  if (wasHidden) barReset();
   if (mode !== 'fade') artTimer = setInterval(nextArt, mode === 'menu' ? 7000 : 5600);
   if (!wasHidden) return Promise.resolve();
   loader.classList.add('out'); loader.hidden = false;
@@ -283,8 +283,23 @@ const preloadFade = async (x, z, r = 200) => {
   while (!W.tiles.has(key) && performance.now() - t0 < 8000) await new Promise((res) => setTimeout(res, 100));
   groundSnapT = 2.5;
 };
-const barEl = loader.querySelector('.qcBridge'), pctEl = barEl.querySelector('.pct');
-function loadProgress(p) { const n = Math.round(clamp(p, 0, 1) * 100); barEl.style.setProperty('--p', n); barEl.setAttribute('aria-valuenow', n); pctEl.textContent = n + '%'; const ib = document.querySelector('#intro .inBar i'); if (ib) ib.style.width = Math.round(p * 100) + '%'; }
+// The bar (the I-74 bridge): barTo(p, ms) glides to p % in ms. Slides the browser runs by itself (no redraw from here), so
+// it keeps moving while a shader or a street holds the page up. It never goes back, except through barReset.
+const barEl = loader.querySelector('.qcBridge'), pctEl = barEl.querySelector('.pct'), bar = { a: 0, b: 0, t: 0, d: 1, next: 0, an: [] };
+const barAt = () => bar.a + (bar.b - bar.a) * clamp((performance.now() - bar.t) / bar.d, 0, 1);
+const barParts = [[barEl.querySelector('.fill'), (p) => `translateX(${p - 100}%)`], [barEl.querySelector('.back'), (p) => `translateX(${100 - p}%)`], [barEl.querySelector('.run'), (p) => `translateX(${p}%)`],
+  [document.querySelector('#intro .inBar i'), (p) => `translateX(${p - 100}%)`]].filter((x) => x[0]);
+function barTo(p, ms = 500, then = null) {
+  clearTimeout(bar.next); const a = barAt(); p = Math.max(a, Math.min(100, p));
+  bar.a = a; bar.b = p; bar.t = performance.now(); bar.d = Math.max(1, ms);
+  const old = bar.an; bar.an = barParts.map(([el, f]) => el.animate([{ transform: f(a) }, { transform: f(p) }], { duration: bar.d, fill: 'forwards', easing: 'linear' })); old.forEach((x) => x.cancel());
+  if (then) bar.next = setTimeout(then, ms);
+}
+function barReset() { bar.a = bar.b = 0; bar.t = 0; barTo(0, 1); }
+setInterval(() => { if (loader.hidden) return; const n = Math.floor(barAt() + 0.01); if (n !== bar.n) { bar.n = n; pctEl.textContent = n + '%'; barEl.setAttribute('aria-valuenow', n); } }, 80);
+// (a page that goes straight on into a game, after a mode switch: the boot is the first third of one bar)
+const bootShare = window.tatIntro?.on === false ? 32 : 100;
+function loadProgress(p) { if (!starting) barTo(clamp(p, 0, 1) * bootShare, 600); }
 loading(true, ''); // (review CRE-16: no fixed caption under pictures of anywhere)
 
 // ---------- load Davenport (the menu waits for the city around the riverfront) ----------
@@ -941,9 +956,13 @@ async function startGame(id) {
   // the (hidden) camera hangs high over your spawn looking straight down, where the spawn camera starts
   camera.clearViewOffset(); camera.position.set(sp.x, SPAWN_STEPS[0], sp.z + SPAWN_STEPS[0] * 0.12); camera.lookAt(sp.x, 0, sp.z);
   prewarmShaders(); warmWeaponPics();
-  const pics = new Promise((r) => setTimeout(r, 22000)); // the pictures always get ~22 s, longer if the streets still aren't in
+  const pics = new Promise((r) => setTimeout(r, 22000)), picsAt = performance.now() + 22000; // the pictures always get ~22 s, longer if the streets still aren't in
+  // one bar for all of it (Dain, 2026-12-23: 100% has to mean you're in): the streets to 60%, the rest of the pictures'
+  // time to 92%, the last builds and quick frames to 98%, and 100% as the pictures lift. Late streets: it creeps on
+  barTo(60, 15000, () => barTo(88, 70000));
   (async () => { for (let i = 0; i < carTypeCount(); i++) if (warmCarType(i)) await new Promise((r) => setTimeout(r, 0)); prewarmCars(); })(); // (each car type's one-off set-up behind the pictures, not on the street)
-  await Promise.race([W.preload(sp.x, sp.z, 260, loadProgress).catch((e) => console.warn('preload', e)), new Promise((r) => setTimeout(r, 90000))]); // (the pictures stay up while the streets load; never for ever)
+  await Promise.race([W.preload(sp.x, sp.z, 260).catch((e) => console.warn('preload', e)), new Promise((r) => setTimeout(r, 90000))]); // (the pictures stay up while the streets load; never for ever)
+  barTo(92, Math.max(2500, picsAt - performance.now()));
   manageParked(0, sp.x, sp.z, true);
   applyProfile(profile);
   if (STORY && adm.clockFrozen === null) { // story mode always opens in the late morning (Dain, 2026-12-13): single player, so only this clock
@@ -970,7 +989,9 @@ async function startGame(id) {
   lastCash = eco.cash; lastBank = eco.bank; takeLogged(); cashLogOn(true); // (the cash log starts from what you came in with)
   profileReady = true;
   await pics;
+  barTo(98, 12000);
   await settled(); // (the streets built and the frames quick again before the pictures lift)
+  barTo(100, 500); await new Promise((r) => setTimeout(r, 520));
   let lateTold = 0; // (from here a new shader is a hitch: listed by the console's perf, the first few noted to admins)
   perfStats.armLate((e) => { if (++lateTold <= 5) adminNote(`Late shader compile: ${e.mat} on ${e.obj} (console: perf)`); });
   const storyCut = STORY && story.autoNext(); // (a new story opens on its first cut-scene: no swoop under it)
