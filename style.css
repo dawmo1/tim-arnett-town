@@ -1003,6 +1003,10 @@ body:not(.storyMode) #help [data-story], body.storyMode #help [data-online] { di
 .wg-tiles small { font-size: 15px; text-transform: uppercase; letter-spacing: 1px; color: rgba(255,255,255,.72); } .wg-tiles b { font: 400 30px/1 var(--display); color: #fff; }
 .wg-bar { position: absolute; left: 50%; bottom: 20px; width: min(420px, 74%); height: 20px; margin-left: calc(min(420px, 74%) / -2); background: rgba(0,0,0,.7); box-shadow: 0 0 0 2px rgba(255,255,255,.85); pointer-events: none; }
 .wg-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #5cff6a, #ffe14a 60%, #ff4a3a); background-size: min(420px, 74vw) 100%; } .wg-bar u { position: absolute; top: -5px; bottom: -5px; border: solid #fff; border-width: 0 2px; }
+#sportHud { position: fixed; inset: 0; pointer-events: none; z-index: 6; }
+#sportHud .wg-bar { bottom: 74px; }
+#sportBox { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 18px; align-items: baseline; padding: 6px 18px; background: rgba(0,0,0,.72); color: #fff; font-size: 19px; white-space: nowrap; }
+#sportBox b { font: 400 30px/1 var(--display); color: #ffe14a; } #sportBox[hidden] { display: none; }
 .wg-bar[hidden], .wg-aim[hidden], .wg-bar u[hidden] { display: none; }
 .wg-bar:has(~ .wg-card) { bottom: 112px; } /* (clear of the score card) */
 .wg-aim { position: absolute; width: 26px; height: 26px; margin: -13px; border: 2px solid #ffe14a; border-radius: 50%; box-shadow: 0 0 6px #000; pointer-events: none; }

@@ -148,7 +148,8 @@ export function updateRemotes(dt) {
     r.y += (ty - r.y) * k; r.h += angDiff(r.h, s[3]) * k;
     r.vx = snapRemotes ? 0 : (r.x - ox) / dt; r.vz = snapRemotes ? 0 : (r.z - oz) / dt;
     const wasDead = r.dead;
-    r.speed = s[4]; r.veh = s[5] || ''; r.hp = s[6]; r.dead = s[6] <= 0;
+    r.speed = snapRemotes || !(s[4] > 0) ? s[4] : (r.speed > 0 ? r.speed : 1) + (s[4] - (r.speed > 0 ? r.speed : 1)) * Math.min(1, dt * 8); // (their run builds up smoothly between updates)
+    r.veh = s[5] || ''; r.hp = s[6]; r.dead = s[6] <= 0;
     if (r.dead && wasDead === false && performance.now() - (r.myHitAt || -1e9) < 3000) { ui.hitMarker(true); fx.soundHitMark(true); } // our shot finished them: the kill marker
     r.stars = s[7] || 0; r.weapon = (s[8] | 0) & 63; if (r.weapon !== r.wLast) { r.wPrev = r.wLast; r.wPrevAt = performance.now(); r.wLast = r.weapon; } r.gm = Math.floor((s[8] || 0) / 64); // (s[8]: weapon + 64 x its gun store parts, src/gunmods.js)
     r.search = !!s[13]; r.lkx = s[14] ?? r.x; r.lkz = s[15] ?? r.z; r.down = !!s[16]; r.away = s[23] === 1; r.shield = !!((s[17] | 0) & 128); r.passive = !!((s[17] | 0) & 512); // (bit 128: spawn protection; 512: passive mode)

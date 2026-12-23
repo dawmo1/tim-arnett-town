@@ -46,8 +46,8 @@ export const tileKey = (tx, tz) => `${tx}_${tz}`;
 export const inRange = (tx, tz) => D.index && tx >= D.index.tx0 && tx <= D.index.tx1 && tz >= D.index.tz0 && tz <= D.index.tz1;
 const rawTile = (key) => { const j = early.get(key); if (j) { early.delete(key); return j; } return getJSON(`tiles/${key}.json`); };
 // Landmark halls whose floor sits below the real ground: the ground under each is cut down to just under the floor (or it
-// comes up through it): [x0, z0, x1, z1, floor]. The Figge, the RiverCenter (two halls), Ambrose Hall (three)
-const DUG = [[70, 322, 148, 358, 3.4], [401, 142.5, 430, 168, 5.1], [430, 145, 500, 199, 5.1], [-300.3, -1711.3, -278.5, -1688, 45.7], [-328.6, -1688, -266.5, -1683.5, 45.7]];
+// comes up through it): [x0, z0, x1, z1, floor]. The Figge, the RiverCenter (two halls), Ambrose Hall (three), the TBK's fieldhouse and front hall
+const DUG = [[70, 322, 148, 358, 3.4], [401, 142.5, 430, 168, 5.1], [430, 145, 500, 199, 5.1], [-300.3, -1711.3, -278.5, -1688, 45.7], [-328.6, -1688, -266.5, -1683.5, 45.7], [9369, -7749, 9544, -7630.6, 51.75], [9388, -7630.6, 9455, -7580.8, 51.75]];
 export const inDug = (x, z) => DUG.some(([x0, z0, x1, z1]) => x > x0 - 0.5 && x < x1 + 0.5 && z > z0 - 0.5 && z < z1 + 0.5); // (no grass in there)
 function dig(h, ox, oz) {
   for (const [x0, z0, x1, z1, y] of DUG) { if (x1 + 8 < ox || x0 - 8 > ox + TILE || z1 + 8 < oz || z0 - 8 > oz + TILE) continue; const top = Math.round((y - 0.1) * 100);

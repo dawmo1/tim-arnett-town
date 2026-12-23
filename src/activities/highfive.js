@@ -29,7 +29,7 @@ function* steps(H) {
   // the shell: dark walls with a band of colour, an open black ceiling; the south and north walls leave the doorways
   F.shell({ w: HW * 2, d: HD * 2, h: CH, floor: null, sides: 'ew', wall: { all: ['plaster', 0x6a70bc], e: ['powder', 0x0d0d13] }, ceil: ['ceiling', 0x74769c], base: ['powder', 0x101117], step: 0.85, dado: [1.05, 'carpet', 0x3f4690, undefined, ['steel', 0x9aa0a8]] });
   const wallRun = (z, ry, runs) => { for (const [a, b, y0 = 0] of runs) { const w = b - a, m = (a + b) / 2; F.box(m, (CH + y0) / 2, z, w, CH - y0, 0.12, 'plaster', 0x6a70bc, { bevel: 0 }); if (!y0) F.box(m, 0.52, z - Math.sign(z) * 0.075, w, 1.04, 0.03, 'carpet', 0x3f4690, { bevel: 0 }).box(m, 1.06, z - Math.sign(z) * 0.09, w, 0.05, 0.05, 'steel', 0x9aa0a8).box(m, 0.06, z - Math.sign(z) * 0.1, w, 0.12, 0.03, 'powder', 0x101117); } };
-  wallRun(HD, PI, [[-HW, -7.6], [7.6, HW], [-7.6, 7.6, 2.95]]); wallRun(-HN, 0, [[-HW, -11.6], [4.6, HW], [-11.6, 4.6, 3.6]]);
+  wallRun(HD, PI, [[-HW, -7.6], [7.6, HW], [-7.6, 7.6, 3.24]]); vestibule(F); wallRun(-HN, 0, [[-HW, -11.6], [4.6, HW], [-11.6, 4.6, 3.6]]);
   F.sheet([2.6, 0, HD], [FX - 2.6, 0, 0], [0, 0, -(HD + HN)], 'woodFloor', 0xcf9d66, 0.7); F.sheet([FX, -0.14, HD], [HW - FX, 0, 0], [0, 0, -(HD + HN)], 'powder', 0x14141c, 1.6); F.box(2.6, 0.006, 0, 0.06, 0.012, (HD + HN), 'steel', 0x9aa0a8, { bevel: 0 });
   // the carpet: a black-light print, one cloth
   const rug = canvasTex(512, 512, (c) => { c.fillStyle = '#1b1c4a'; c.fillRect(0, 0, 512, 512); const put = (f) => { const x = rnd() * 512, z = rnd() * 512, a = rnd() * 6.3; for (const ox of [-512, 0, 512]) for (const oz of [-512, 0, 512]) { c.save(); c.translate(x + ox, z + oz); c.rotate(a); f(); c.restore(); } }, COL = ['#ff4fae', '#35e0ff', '#ffd74a', '#ff8436', '#9a6cff', '#46dd92'];
@@ -67,7 +67,7 @@ function* steps(H) {
   // the walkway between the doors: lights, the floor's arrow of LEDs, a rail with drink ledges behind the lanes' seats
   for (let z = -20; z <= 20; z += 5) { F.spot(-4.5, CH, z, 0xffe8d0, 1.4).spot(-11.5, CH, z + 2.5, 0xffe8d0, 1.3); } for (const x of [-27, -20]) for (let z = -18; z <= 18; z += 6) F.spot(x, CH, z, 0xffe8d0, 1.3);
   for (let i = 0; i < 6; i++) { const z = -19.8 + i * 7.92; F.box(3.4, 1.02, z, 0.34, 0.05, 4.6, 'wood', 0x3a2a6a, { bevel: 0.012 }); for (const s of [-2.1, 0, 2.1]) F.cyl(3.4, 0.5, z + s, 0.03, 1.0, 'steel', 0x9aa0a8, { seg: 10 }).cyl(3.4, 0.015, z + s, 0.12, 0.03, 'steel', 0x55595e, { seg: 14 }); solid(3.4, z, 0.4, 4.6, 1.05); }
-  for (const s of [-1, 1]) for (const dz of [0]) { void dz; F.box(-3.5 * (s < 0 ? 1 : 0) + (s > 0 ? 0 : 0), s > 0 ? 2.98 : 3.63, s > 0 ? HD - 0.1 : 0.1 - HN, s > 0 ? 15 : 16, 0.06, 0.18, 'steel', 0x9aa0a8, { bevel: 0.004 }); }
+  for (const s of [-1, 1]) for (const dz of [0]) { void dz; F.box(-3.5 * (s < 0 ? 1 : 0) + (s > 0 ? 0 : 0), s > 0 ? 3.27 : 3.63, s > 0 ? HD - 0.1 : 0.1 - HN, s > 0 ? 15 : 16, 0.06, 0.18, 'steel', 0x9aa0a8, { bevel: 0.004 }); }
   const plane = (m, w, h, x, yy, z, ry) => { const o = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); o.position.set(x, yy, z); o.rotation.y = ry; o.renderOrder = 3; g.add(o); }; plane(D2.neonMat('High Five Lanes', '#4de3ff'), 8, 1.5, -15.5, 3.9, HD - 0.072, PI); plane(D2.neonMat('The Grill', '#ff5fb4'), 3.6, 0.9, -HW + 0.018, 4.7, -2, PI / 2); plane(D2.neonMat('Pro Shop', '#ffd23f'), 3.4, 0.85, -24.5, 3.3, -HN + 0.076, 0);
   yield* F.doneSteps(g, { amb: 1.2 }); addBoxes(OWNER, boxes); g.visible = true;
   // what E opens in here: the two pool tables, the grill's bar and its counter (venues.js)
@@ -86,6 +86,13 @@ export function near(me) {
   if (lx > FX - 4.6 && lx < FX + 0.3) for (let i = 0; i < N; i++) if (Math.abs(lz - xs[i]) < 0.9) { const n = i + 1; return { kind: 'bowl', hint: `Press <kbd>E</kbd> to bowl on lane ${n}`, use: () => { playing = true; const L = S.A.lanes[i]; C.start('bowling', { lane: L, sub: HALL.n, ball: i, screen: L.screen, done }).catch((e) => console.warn('bowling', e)).finally(() => { playing = false; }); } }; }
   for (const s of S.H.spots) if ((s.act === 'pool' ? Math.hypot(me.x - s.x, me.z - s.z) < 2.3 : Math.abs(me.x - s.x) < 1.3 && Math.abs(me.z - s.z) < s.r)) return { kind: 'venue', hint: `Press <kbd>E</kbd> ${s.act === 'pool' ? 'to play pool' : 'to order'}`, use: () => useVenue(me) };
   return null;
+}
+// between the hall's south wall and the front doors: a tiled porch, its walls and ceiling (there was bare ground in the gap)
+function vestibule(F) {
+  const z0 = HD - 0.06, z1 = 26.42, d = z1 - z0, zc = (z0 + z1) / 2, W = 7.6;
+  F.box(0, -0.06, zc, W * 2, 0.13, d, 'terrazzo', 0x8a8d9c, { bevel: 0 }).box(0, 0.014, zc, 13.6, 0.014, d - 0.3, 'carpetDeep', 0x1b1d2c, { bevel: 0.004 });
+  for (const s of [-1, 1]) F.box(s * (W + 0.06), 1.65, zc, 0.12, 3.3, d, 'plaster', 0x6a70bc, { bevel: 0 }).box(s * (W - 0.012), 0.53, zc, 0.03, 1.02, d, 'carpet', 0x3f4690, { bevel: 0 }).box(s * (W - 0.02), 1.06, zc, 0.05, 0.05, d, 'steel', 0x9aa0a8, { bevel: 0.004 });
+  F.box(0, 3.31, zc, W * 2 + 0.24, 0.12, d, 'plaster', 0x8a8fc4, { bevel: 0 }); for (const x of [-4.8, 0, 4.8]) F.glowBox(x, 3.24, zc, 1.5, 0.03, 0.28, 0xfff4e0).lamp(x, 3.1, zc, 0xfff4e0, 0.7, 2);
 }
 export const busy = () => playing;
 // tools/look-check.cjs: the inside built at once, away from its hall

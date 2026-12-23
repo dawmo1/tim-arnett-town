@@ -1457,6 +1457,7 @@ net.handlers.event = (e) => {
       break;
     }
     case 'copHit': if (isHost && near(e.from, 2500, 'copHit')) police.damageCop(e.id, Math.min(+e.dmg || 0, 2500), !!e.pk); break; // (pk: they shot a helicopter's pilot)
+    case 'ball': if (!STORY) act.ballEvent(e); break; // a ball at the TBK someone else played (src/activities/tbk.js)
     case 'ring': if (e.to === net.uid) gotRing(e); break; // someone at the door of the place we're in (doorbells, below)
     case 'ringAns': if (e.to === net.uid) ringAnswered(e); break;
     case 'robLook': case 'robSplit': if (!STORY) rob.onEvent(e); break; // rob with a friend (robbery.js: you're the lookout / your half)
@@ -3664,7 +3665,8 @@ function updatePlayer(dt) {
     me.spin = clamp((me.spin || 0) + (want ? dt / (w.spinUp || 0.55) : -dt / 1.1), 0, 1); fx.soundSpin(me.spin);
     const bm = me.ch.held?.userData.barrels; if (bm) bm.rotation.z += dt * me.spin * 40;
   } else if (me.spin) { me.spin = 0; fx.soundSpin(0); }
-  const wantFire = live() && still && (w.auto ? mouseDown : clicked) && (!w.spin || me.spin >= 1);
+  if (clicked && !STORY && act.hands()) clicked = false; // (a click plays the ball: src/activities/tbk.js)
+  const wantFire = live() && still && !(!STORY && act.hands()) && (w.auto ? mouseDown : clicked) && (!w.spin || me.spin >= 1);
   // a click a moment before the gun is ready again still fires when it is (it used to be dropped: fast clicking a
   // pistol or the shotgun swallowed shots)
   if (clicked && (w.auto || w.melee || !live() || performance.now() - clickAt > 250)) clicked = false;
@@ -4008,7 +4010,15 @@ brawl.initBrawl({
 // ---------- jumping and momentum ----------
 // Your speed over the ground eases to what the keys ask for (me.gx, me.gz, m/s); in the air it's mostly kept. Space: a
 // short push, then up; a press just before landing or just after an edge still counts; holding it doesn't bounce.
-const ACCEL = 38, STOP = 48, AIR_ACC = 7, JUMP_V = 5.2, G_UP = 22, G_DOWN = 27, PUSH_T = 0.06;
+// On foot: you walk; Shift builds up through a jog into a sprint and letting go of it winds back down (Dain 2026-12-23)
+const WALK = 2.2, JOG = 4.6, SPRINT = 8;
+function footPace(dt, sprint, top, moving) { // the speed your legs have worked up to
+  const g = Math.hypot(me.gx || 0, me.gz || 0); let p = Math.min(me.pace || 0, top, Math.max(WALK, moving ? g + 2 : g)); // (held up by a wall or stopped: it starts again)
+  if (sprint && moving) p = p < WALK ? WALK : Math.min(top, p + (p < JOG ? 4.6 : 3.4) * dt); // (about 1.5 s to flat out)
+  else p = Math.max(WALK, p - (p > JOG ? 5.5 : 4) * dt); // (and as long to come down off it)
+  return (me.pace = p);
+}
+const ACCEL = 38, STOP = 48, RUN_OUT = 15, AIR_ACC = 7, JUMP_V = 5.2, G_UP = 22, G_DOWN = 27, PUSH_T = 0.06;
 // Jumping tires you (Dain, 2026-12-22): about five in a row, then you have to catch your breath. me.jst 0..1; the yellow bar shows it.
 const JUMP_COST = 0.2, JUMP_REST = 0.7, JUMP_BACK = 5;
 function jumpKey(dt) {
@@ -4065,8 +4075,9 @@ function footUpdate(dt, fwd, side) {
   if (cover.active() && !me.swim && coverStep(dt, fwd, side)) return;
   const crouch = !!me.crouch && !me.swim;
   const mv = combat.meleeNow(); // throwing a punch / swinging: feet mostly planted
-  const bag = !STORY && (heist.heavy() || cheist.heavy()); // (a heist cash bag: slower, no sprint)
-  const speed = (me.swim ? 2.6 : aiming ? 2.6 : crouch ? 2.0 : sprint && !bag ? 8 * drugs.sprintMul() : 4.5) * (bag ? 0.82 : 1) * (wheelOpen && !aiming && !crouch && !me.swim ? 0.55 : 1) * (me.swim ? 1 : storms.wadeMul(me.x, me.z, me.y)) * adm.speed * (STORY ? story.rage.speed() : 1) * (mv ? combat.meleeMoveScale() : 1) * (me.swim ? 1 : (WEAPONS[me.weapon].heavy || 1) * (WEAPONS[me.weapon].mod?.move || 1));
+  const bag = !STORY && (heist.heavy() || cheist.heavy()); // (a heist cash bag: slower, a jog at most)
+  const speed = (me.swim ? 2.6 : aiming ? 2.6 : crouch ? 2.0 : footPace(dt, sprint, bag ? JOG : SPRINT * drugs.sprintMul(), !!(fwd || side))) * (bag ? 0.82 : 1) * (wheelOpen && !aiming && !crouch && !me.swim ? 0.8 : 1) * (me.swim ? 1 : storms.wadeMul(me.x, me.z, me.y)) * adm.speed * (STORY ? story.rage.speed() : 1) * (mv ? combat.meleeMoveScale() : 1) * (me.swim ? 1 : (WEAPONS[me.weapon].heavy || 1) * (WEAPONS[me.weapon].mod?.move || 1));
+  if (aiming || crouch || me.swim) me.pace = WALK;
   if (sprint && crouch && fwd) me.crouch = false;
   const rx = -Math.cos(camYaw), rz = Math.sin(camYaw);
   let mx = Math.sin(camYaw) * fwd + rx * side, mz = Math.cos(camYaw) * fwd + rz * side;
@@ -4088,7 +4099,7 @@ function footUpdate(dt, fwd, side) {
   }
   const ox = me.x, oz = me.z;
   { const want = me.landT > 0 ? speed * 0.82 : speed, gx = me.gx || 0, gz = me.gz || 0, dx = mx * want - gx, dz = mz * want - gz, d = Math.hypot(dx, dz);
-    const most = me.grounded || me.swim ? (ml > 0 ? ACCEL : STOP) * dt * (speed > 12 ? speed / 8 : 1) : ml > 0 ? AIR_ACC * dt : 0, k = d > most ? most / d : 1;
+    const most = me.grounded || me.swim ? (ml > 0 ? ACCEL : Math.hypot(gx, gz) > 3.2 ? RUN_OUT : STOP) * dt * (speed > 12 ? speed / 8 : 1) : ml > 0 ? AIR_ACC * dt : 0, k = d > most ? most / d : 1;
     me.gx = gx + dx * k; me.gz = gz + dz * k; }
   me.x += me.gx * dt + Math.sin(me.h) * lunge; me.z += me.gz * dt + Math.cos(me.h) * lunge;
   // walls of earth: steep steps block you (but you can climb out of the river onto the bank)
@@ -4117,11 +4128,11 @@ function footUpdate(dt, fwd, side) {
   me.fallTop = me.grounded || me.swim ? me.y : Math.max(me.fallTop, me.y); me.fallPrev = me.y;
   { const g = Math.hypot(me.gx, me.gz); me.moveSpeed = g > 0.4 ? g : 0; }
   // footsteps: twice per walk cycle, a sound for the ground under you
-  if (me.grounded && ml > 0) {
+  if (me.grounded && (ml > 0 || me.moveSpeed > 2.5)) {
     const ph = Math.floor((me.ch.walk || 0) / Math.PI);
     if (ph !== me.stepPh) {
       me.stepPh = ph;
-      fx.footstep(stepKind(me), sprint ? 1.3 : 1);
+      fx.footstep(stepKind(me), me.moveSpeed > 6 ? 1.3 : me.moveSpeed > 3.2 ? 1.1 : 0.8);
     }
   }
   me.ch.g.visible = true;
@@ -5762,6 +5773,9 @@ const actSeat = (v) => { if (me.veh && me.veh !== v) ejectMe(); me.enter = null;
   me.veh = v; me.seat = 0; v.driver = net.uid; v.mode = 'free'; v.localSim = false; v.tgt = null; v.unlocked = true; v.stolenOnce = true; v.doorOpen = 0; v.needsHotwire = false;
   v.speed = 0; v.vx = v.vz = 0; me.x = v.x; me.z = v.z; me.ch.g.visible = true; camYaw = v.h; camPitch = 0.12; resetCamDist(); writeVeh(v, true); };
 const actCtx = { scene, me: () => me, room: () => interior.room,
+  // ball games (src/activities/tbk.js): the trigger, where you look, the other players, your hands
+  ball: { press: () => (mouseDown && live()) || keys.has('KeyE'), yaw: () => camYaw, pitch: () => camPitch, keys: () => { const m = gamepad.move('foot'); return [(keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) + m.fwd, (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + m.side]; },
+    remotes, uid: () => net.uid, send: (d) => sendEvent('ball', d), want: (n) => anim.want(n), gest: (n) => anim.gest(n), fists: () => selectWeapon0(), melee: () => !!WEAPONS[me.weapon].melee && !aiming },
   busy: () => minigames.isOpen() || shopOpen || paused || phone.isOpen() || !!me.sky || modshop.active(),
   start: (kind, opts) => minigames.start(kind, opts), addCash: (n, why) => addCash(n, why), feed: (t) => ui.addFeed(t),
   announce: (t, sub, col) => ui.announce(t, sub, col), flash: (t) => ui.flashPrompt(t),

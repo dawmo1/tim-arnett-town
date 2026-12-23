@@ -718,3 +718,9 @@ chip gains). Nothing changes how the game looks or plays.
   - **Mouse after a menu:** a browser may refuse the pointer lock; `lockAgain` in main.js asks again on the next key or click. The mod shop's exit resets the camera pitch.
   - **Hangars:** the walk-in door is `hangarDoor(p).man`, in the wall beside the big doors; the hangars' x / z in the regions and `HANGAR_DOORS` are that door. `propcut.js` draws the door every frame, also when it's already where it should be (it froze open after a skipped drive-in).
   - **River:** one plane cut into 800 m squares: as two 60 km triangles its depth jumped about and the waterline flickered. Ripples never mirror anything below the horizon.
+
+- **1.1.04 (Dain, 2026-12-23; no rules change):**
+  - **TBK sports** (online only): `src/activities/tbk.js` (scenery, playing, challenges, sharing), `src/activities/ballphys.js` (ball physics and where every goal, hoop and net stands; runs in node, so tune shots there). Shared balls `soc` and `b0`-`b7` go out as `ball` events (`k` 'm' moving / 'h' held, `s` stolen), only while another player is in the hall. The model's own crude goals, hoops and nets are cut out by `emptied` boxes in `landmarks.js`; `DUG` in `city/data.js` lowers the ground under the hall. `act.hands()` stops clicks from punching while you play.
+  - **Walking:** `footPace` in main.js: `WALK` 2.2, `JOG` 4.6, `SPRINT` 8 m/s; Shift builds up in about 1.5 s and winds down after. `ch.effort` (pose.js `moveFeel`) is the lean of it.
+  - Automatic doors open from `REACH` 6.5 m (`entrydoors.js`). An `on` in an `entryplaces.js` row is only the row's own switch.
+

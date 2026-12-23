@@ -5,7 +5,7 @@
 // animateCharacter; remote players are posed from the same two numbers (remoteAct).
 import { setProp } from './character.js';
 import { PLAY_CODES } from './people/play.js';
-import { GEST_CODES, isGest, gestOf, atWheel } from './people/gest.js';
+import { GEST_CODES, GEST_LATER, isGest, gestOf, atWheel } from './people/gest.js';
 
 // codes are sent over the network: only ever append
 const LIST = ['', 'carOpen', 'carIn', 'carShut', 'carOut', 'shutStand', 'door', 'give', 'take', 'eat', 'pool', 'darts', 'table', 'slots', 'sit', 'stool',
@@ -34,6 +34,7 @@ LIST.push(...PLAY_CODES); // at a game, a bar or a table (people/play.js)
 LIST.push('hold', 'holdSip'); // something to eat or drink in the hand (src/drinks.js: k = what it is + how much is left)
 LIST.push(...GEST_CODES); // small hand jobs over standing or walking (people/gest.js)
 LIST.push('swingSit'); // on a yard swing, holding the chains (yard.js)
+LIST.push(...GEST_LATER);
 const STATE = new Set(STATES);
 export const isState = (n) => STATE.has(n);
 const CODE = new Map(LIST.map((n, i) => [n, i]));

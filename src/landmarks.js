@@ -156,10 +156,10 @@ MODELS.push(
       [5950.5, -12.5, 9.5, 29.5, 46], [5920.5, -5, 7.5, 7.5, 14],
       [5844, 4.5, 6.2, 1.1, 2.3], [5844, 13.5, 6.2, 1.1, 2.3], [5844, 22.5, 6.2, 1.1, 2.3], [5844, 31.5, 6.2, 1.1, 2.3], [5864, -1.2, 8, 1.6, 1.2]], // slot banks, Lone Wolf bar
     halls: [{ name: 'The Lucky Arnett', pid: 'islecasino', kind: 'casino', x: 5874, z: 17, w: 42, d: 84, rot: -Math.PI / 2, fx: 5898, fz: 17, spots: ISLE_SLOTS }] },
-  { file: 'tbk', x: 9457, z: -7690, ground: true, load: 900, clear: [[9457, -7690, 90, 61], [9421.7, -7605, 35, 26]],
+  { file: 'tbk', x: 9457, z: -7690, ground: true, dy: 0.1325, load: 900, clear: [[9457, -7690, 90, 61], [9421.7, -7605, 35, 26]],
     solid: [...roomWalls(9456.5, -7689.8, 0, 175, 118.4, 15, [['s', -46.5, -30.5]]), ...roomWalls(9421.5, -7605.5, 0, 67, 50, 9.5, [['n', -11.5, 4.5], ['s', -7.5, 7.5]]),
       ...(STORY ? [[9452, -7599.5, 0.6, 11, 1.2], [9421.7, -7598, 4, 0.6, 1.2]] : [])], // (online High Five Lanes is in the front hall instead of the model's lobby: activities/highfive.js)
-    emptied: STORY ? null : [9387.6, 9455.6, -7631.2, -7579.8, 8.2], holes: [[9409.9, 9426.1, -7630.55, -7629.7, 3.95]], // (the fieldhouse's outside wall ran across the way through to it)
+    emptied: STORY ? null : [[9387.6, 9455.6, -7631.2, -7579.8, 8.2], [9369.6, 9457.6, -7748.4, -7631.4, 5, 0.08], [9458.4, 9543.4, -7748.4, -7631.4, 5, 0.08]], holes: [[9409.9, 9426.1, -7630.55, -7629.7, 3.95]], // (the fieldhouse's outside wall ran across the way through to it)
     halls: [{ name: 'TBK Bank Sports Complex', kind: 'hall', x: 9456.5, z: -7689.8, w: 175, d: 118.4, rot: 0, ly: 11, light: [0xffffff, 0] },
       { name: 'TBK Bank Sports Complex', kind: 'hall', x: 9421.5, z: -7605.5, w: 67, d: 50, rot: 0, ly: STORY ? 6.5 : 2.2, light: [0xfff4e0, STORY ? 14 : 2.5], crowd: STORY ? null : HIFIVE }] },
   { file: 'buffalobill', x: 19588, z: -8275, ground: true, clear: [[19588, -8275, 13, 42]],
@@ -350,12 +350,14 @@ function doorGaps(L, solid) {
 // draws it (its glass and the panel under it, up to 2.95 m: the transom stays), and the model makes no collision in the
 // room or round it to head height (meshSolid halls), so the room's own walls and doorway are what you walk into.
 const walkIns = []; // the region stores' rooms
-// L.emptied: [x0, x1, z0, z1, height]: what the model's own rooms (_int) have in that box goes, for a room built by hand
-function emptyRoom(L) {
-  const [x0, x1, z0, z1, h] = L.emptied, v = new THREE.Vector3(); L.obj.updateMatrixWorld(true);
+// L.emptied: [[x0, x1, z0, z1, height, over], ...]: what the model's own rooms (_int) have in those boxes goes, for a room built by
+// hand (over: only what stands up higher than that, so the floor and its lines stay)
+function emptyRoom(L) { for (const b of L.emptied) emptyBox(L, b); }
+function emptyBox(L, [x0, x1, z0, z1, h, over = -9]) {
+  const v = new THREE.Vector3(); L.obj.updateMatrixWorld(true);
   L.int.traverse((o) => {
     const idx = o.isMesh && o.geometry?.index, pos = idx && o.geometry.attributes.position; if (!pos) return; let n = 0;
-    for (let t = 0; t < idx.count; t += 3) { let all = true; for (let k = 0; k < 3 && all; k++) { v.fromBufferAttribute(pos, idx.getX(t + k)).applyMatrix4(o.matrixWorld); all = v.x > x0 && v.x < x1 && v.z > z0 && v.z < z1 && v.y < L.y + h; } if (all) { const a = idx.getX(t); idx.setX(t + 1, a); idx.setX(t + 2, a); n++; } }
+    for (let t = 0; t < idx.count; t += 3) { let all = true, up = -9; for (let k = 0; k < 3 && all; k++) { v.fromBufferAttribute(pos, idx.getX(t + k)).applyMatrix4(o.matrixWorld); all = v.x > x0 && v.x < x1 && v.z > z0 && v.z < z1 && v.y < L.y + h; up = Math.max(up, v.y - L.y); } if (all && up > over) { const a = idx.getX(t); idx.setX(t + 1, a); idx.setX(t + 2, a); n++; } }
     if (n) idx.needsUpdate = true;
   });
 }

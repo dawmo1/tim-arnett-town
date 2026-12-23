@@ -4,6 +4,13 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '1.1.04', date: '2026-12-23', title: 'Play sports at the TBK', items: [
+    'The TBK sports hall is open to play: soccer, eight basketball courts and sand volleyball. Everyone in the hall shares the same balls, so you can play each other.',
+    'Three TBK challenges pay cash: a 60-second shootout, five penalties against a keeper, and volleyball to seven.',
+    'Fixed the TBK entrance: no more strip of grass or raw wall edges inside the doors, and the ground no longer pokes through the fields.',
+    'Automatic doors all over the map open sooner as you walk up.',
+    'Walking is a real walk now, and slower. Hold Shift to build up from a jog to a full sprint; let go and you ease back down.',
+  ] },
   { v: '1.1.03', date: '2026-12-23', title: 'Name your cars, smoother crashes', items: [
     'Name your cars: press E at a car in your garage and pick Name it, or use Arnett Auto on your phone.',
     'Crashes stutter less: the damage is worked out over a few moments instead of all at once.',

@@ -237,7 +237,18 @@ function moveFeel(P, ch, sp, dt, st) {
   // run sits back; the same full lean for both looked like the character was nodding off, Dain 2026-12-22)
   const run01 = clamp01((Math.max(sp, ch.spS) - 2) / 5), a = Math.max(-0.8 - 3.2 * run01, Math.min(1.5 + 5.5 * run01, ch.accS * 0.4));
   add(P, 'spine', a * 0.9); add(P, 'chest', a * 0.35); add(P, 'head', -a * 0.8);
-  if (prev > 3.8 && sp <= 0.25 && !(ch.stopT > 0)) { ch.stopT = 0.5; ch.stopMag = clamp01((prev - 2.5) / 5); }
+  // working up to a run and coming down off one: head down, leaning into it, the arms pumping; then sat back on short,
+  // braking steps with the arms loose
+  if (sp > 1.8) {
+    const up = clamp01((ch.accS - 0.8) / 2.6) * clamp01((sp - 1.8) / 1.2), dn = clamp01((-ch.accS - 0.8) / 3.4) * clamp01((sp - 1.8) / 1.5), s = Math.sin(ch.walk || 0);
+    ch.effort = (ch.effort || 0) + ((up > dn ? up : -dn) - (ch.effort || 0)) * Math.min(1, dt * 8);
+    const u = Math.max(0, ch.effort), d = Math.max(0, -ch.effort);
+    add(P, 'spine', 11 * u - 9 * d); add(P, 'chest', 5 * u - 3 * d); add(P, 'neck', -3 * u); add(P, 'head', -7 * u + 8 * d);
+    if (!st.aim) { add(P, 'upper_armL', 16 * s * u + 12 * d, 0, 9 * d); add(P, 'upper_armR', -16 * s * u + 12 * d, 0, -9 * d); add(P, 'forearmL', -12 * u + 26 * d); add(P, 'forearmR', -12 * u + 26 * d); }
+    P.root[1] -= 0.02 * u + 0.035 * d; P.root[2] -= 0.03 * d;
+  } else ch.effort = 0;
+  const pk = (ch.pkS = Math.max(sp, (ch.pkS || 0) - dt * 7)); // (the speed you're coming off: a run takes a few steps to stop)
+  if (pk > 3.8 && sp <= 0.25 && !(ch.stopT > 0)) { ch.stopT = 0.5; ch.stopMag = clamp01((pk - 2.5) / 5); ch.pkS = 0; }
   if (sp > 0.25) ch.stopT = 0;
   if (ch.stopT > 0) { // the plant: lead foot out in front, the back knee bends, the body rocks back, the arms swing through
     ch.stopT = Math.max(0, ch.stopT - dt);

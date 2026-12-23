@@ -17,6 +17,7 @@ import * as pull from './pull.js';
 import * as cages from './cages.js';
 import * as hi from './highfive.js';
 import * as hall from './poolhall.js';
+import * as tbk from './tbk.js'; // the TBK's fieldhouse: basketball, soccer, volleyball
 import * as fun from './fun.js'; // the arcades, mini golf, axe throwing
 
 let C = null; // main.js's ctx
@@ -74,7 +75,7 @@ export function initActivities(ctx) {
   initKit(ctx.scene);
   for (const j of JUMPS) { if (j.door) addDoor(j.door.x, j.door.z, 2.5); addDoor(j.land.x, j.land.z, 9); } // (no parked car or lamp in the landing ring)
   addDoor(TRAP.x, TRAP.z, 3); addDoor(GOLF.x, GOLF.z, 3);
-  bowl.init(ctx); drivein.init(ctx); pull.init(ctx); cages.init(ctx); cages.onDone(batDone); hi.init(ctx, bowlDone); hall.init(ctx); fun.init(ctx);
+  bowl.init(ctx); drivein.init(ctx); pull.init(ctx); cages.init(ctx); cages.onDone(batDone); hi.init(ctx, bowlDone); hall.init(ctx); fun.init(ctx); tbk.init(ctx, payOut);
   buildGolf(); buildTrap(); buildJumps();
 }
 
@@ -140,13 +141,13 @@ export function tick(dt) {
   if (!C || STORY) return;
   const me = C.me(), px = me.veh ? me.veh.x : me.x, pz = me.veh ? me.veh.z : me.z;
   tickZones(px, pz);
-  bowl.tick(dt, me); hi.tick(dt, me); hall.tick(dt, me); drivein.tick(dt, me); pullRun = pull.tick(dt, me); fun.tick(dt, me);
+  bowl.tick(dt, me); hi.tick(dt, me); hall.tick(dt, me); drivein.tick(dt, me); pullRun = pull.tick(dt, me); fun.tick(dt, me); tbk.tick(dt, me);
   if (jump) jumpTick(me);
   near = C.busy() ? null : findNear(me);
 }
 function findNear(me) {
   if (me.dead || me.sky) return null;
-  if (C.room()) return bowl.near(me) || hi.near(me) || hall.near(me) || fun.near(me);
+  if (C.room()) return bowl.near(me) || hi.near(me) || hall.near(me) || fun.near(me) || tbk.near(me);
   if (me.veh) {
     const v = me.veh;
     if (v.T.boat && !me.seat && Math.abs(v.speed || 0) < 1.2) return { kind: 'boat' };
@@ -192,7 +193,9 @@ export function use(code) {
   if (near.use) { near.use(); return true; }
   return false;
 }
-export const busy = () => !!(pullRun || jump || bowl.busy() || hall.busy() || fun.busy());
+export const busy = () => !!(pullRun || jump || bowl.busy() || hall.busy() || fun.busy() || tbk.playing());
+export const hands = () => tbk.hands(); // (a ball in your hands or at your feet: a click plays it, not a punch)
+export const ballEvent = (e) => tbk.onEvent(e);
 
 // ---------- fishing ----------
 function fish(f) {
@@ -276,12 +279,12 @@ export function blips() {
   out.push({ x: GOLF.x, z: GOLF.z, type: 'golf', name: GOLF.n });
   out.push({ x: TRAP.x, z: TRAP.z, type: 'trap', name: `Trap shooting: ${TRAP.n}` });
   for (const j of JUMPS) out.push({ x: j.door ? j.door.x : j.top.x, z: j.door ? j.door.z : j.top.z, type: 'jump', name: `BASE jump: ${j.n}` });
-  out.push(...bowl.blips(), ...drivein.blips(), ...pull.blips(), ...hi.blips(), ...hall.blips(), ...cages.blips(), ...fun.blips());
+  out.push(...bowl.blips(), ...drivein.blips(), ...pull.blips(), ...hi.blips(), ...hall.blips(), ...cages.blips(), ...fun.blips(), ...tbk.blips());
   if (jump) out.push({ x: jump.j.land.x, z: jump.j.land.z, type: 'jump', name: 'Landing ring' });
   return out;
 }
 // the materials the scenery uses (main.js prewarmShaders)
-export function warmMats() { return [...kitMats(), ...drivein.warmMats(), ...sportMats(), ...cages.warmMats()]; }
+export function warmMats() { return [...kitMats(), ...drivein.warmMats(), ...sportMats(), ...cages.warmMats(), ...tbk.warmMats()]; }
 export { best, mat };
 
 // ---------- the parachute item (bought at a gun counter; one jump, kept in the browser like the daily prizes) ----------

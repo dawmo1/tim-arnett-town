@@ -14,6 +14,7 @@ const PI = Math.PI, WOOD = { col: 0x5a3820, wood: true, metal: 0xc9a45a }, OAK =
 // face stands, up: the floor over the model's base, v1: how far out the cut reaches; the rest goes to addEntry
 const ROWS = [
   ['tbk', 9421.5, -7579, 0, 15, 3.22, { f: 0.06, n: 3, dh: 2.45, pair: 3.2, col: 0x23304a, mat: 0x1f3d7a, rc: 0x3a4660 }],
+  ['tbk', 9418, -7630.15, 0, 16, 3.6, { f: 0.16, n: 3, dh: 2.6, pair: 3.6, col: 0x23304a, mat: 0x1f3d7a, deep: 0.12, inside: true, on: () => !STORY }], // (through to the fieldhouse)
   ['isle', 5916.5, 28, PI / 2, 8, 3.95, { f: -0.36, n: 2, dh: 2.6, pair: 2.4, col: 0x7a5a1a, mat: 0x5a1218, rc: 0xb8a890, fill: [[4, 6.4, 4.0, 0xb3a68c]] }],
   ['blackhawk', 451.6, 118.4, 0, 4, 3.2, { v1: 0.75, dh: 2.45, kind: 'swing', n: 2, col: 0x8a6a2c, mat: 0x5a1a20 }],
   ['adler', 342.4, 109.4, 0, 6, 3.12, { v0: -1.95, dh: 2.45, kind: 'swing', n: 3, col: 0x8a6a2c, mat: 0x5a1a20 }],
@@ -88,7 +89,7 @@ let ctx = null, belle = false;
 export function initEntries(c) {
   ctx = c; initDoors(c.scene, c.people);
   for (const [f, x, z, h, w, top, o] of ROWS) {
-    const { f: out = 0, v0, v1, up, inside, rc, ...rest } = o, d = out - 0.16, sx = Math.sin(h), sz = Math.cos(h), id = `${f}${inside ? '-in' : ''}`;
+    const { f: out = 0, v0, v1, up, inside, rc, on: _on, ...rest } = o, d = out - 0.16, sx = Math.sin(h), sz = Math.cos(h), id = `${f}${inside ? '-in' : ''}`;
     addEntry({ id, x: x + sx * d, z: z + sz * d, h, w, top, solid: !o.lobby, lvl: !inside, reveal: o.lobby ? 0 : inside ? 0.3 : d + 0.75, rc, y: o.lobby ? undefined : () => c.floor(x - sx * 1.6, z - sz * 1.6), on: () => (o.on?.() ?? true) && (!!o.lobby || c.floor(x - sx * 1.6, z - sz * 1.6) != null), ...rest });
     if (!inside) addDoor(x + sx * (Math.max(out, 0) + 1.4), z + sz * (Math.max(out, 0) + 1.4), Math.min(w / 2 + 0.4, 4));
   }

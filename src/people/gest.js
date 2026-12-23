@@ -36,6 +36,13 @@ export const G = {
   wave: { d: 1.1, gun: true, keys: [[0, {}], [0.2, { L: [0.24, 1.72, 0.34], head: -3 }], [0.36, { L: [0.24, 1.74, 0.22], head: 4 }], [0.52, { L: [0.24, 1.72, 0.4] }], [0.68, { L: [0.24, 1.74, 0.24] }], [1, {}]] },
   jeer: { d: 1, gun: true, keys: [[0, {}], [0.22, { L: [0.56, 1.4, 0.05], spine: 7, head: -5 }], [0.38, { L: [0.42, 1.3, 0.12], spine: 3 }], [0.54, { L: [0.58, 1.42, 0.03], spine: 8, head: -6 }], [0.72, { L: [0.4, 1.25, 0.3], tw: 8 }], [1, {}]] },
   rip: { d: 0.5, keys: [[0, { R: 'strap' }], [0.35, { R: 'strap' }], [0.6, { R: [0.3, 1.5, -0.55] }], [1, {}]] },
+  // ball games (src/activities/tbk.js); leg: the right leg, back (-1) and through the ball (1)
+  dribble: { d: 0.54, loop: 1, keys: [[0, { R: [0.4, 0.98, -0.3], spine: 6 }], [0.35, { R: [0.44, 0.76, -0.3], spine: 9 }], [0.7, { R: [0.43, 0.8, -0.3], spine: 9 }], [1, { R: [0.4, 0.98, -0.3], spine: 6 }]] },
+  hoopup: { d: 1.4, loop: 1, keys: [[0, { ...both(0.27, 1.7, 0.11), head: -10 }], [0.5, { ...both(0.27, 1.72, 0.11), head: -10 }], [1, { ...both(0.27, 1.7, 0.11), head: -10 }]] },
+  hoopshot: { d: 0.55, keys: [[0, { ...both(0.27, 1.72, 0.11), head: -10 }], [0.3, { L: [0.36, 1.95, 0.14], R: [0.46, 2.04, -0.04], head: -10, spine: -3 }], [0.65, { L: [0.34, 1.85, 0.18], R: [0.52, 1.92, -0.04], head: -8 }], [1, {}]] },
+  bump: { d: 0.5, keys: [[0, { ...both(0.4, 0.86, 0.05), dn: 0.35, spine: 12 }], [0.35, { ...both(0.52, 1.14, 0.03), dn: 0.1, spine: 4 }], [0.6, { ...both(0.52, 1.1, 0.04) }], [1, {}]] },
+  spike: { d: 0.5, keys: [[0, { R: [-0.16, 1.82, -0.26], L: [0.36, 1.85, 0.14], tw: -20, spine: -8 }], [0.32, { R: [0.36, 2.06, -0.1], L: [0.3, 1.3, 0.2], tw: 10, spine: 6 }], [0.55, { R: [0.46, 1.2, 0.06], tw: 20, spine: 18 }], [1, {}]] },
+  kick: { d: 0.5, keys: [[0, {}], [0.26, { leg: -1, L: [0.3, 1.2, 0.4], R: [-0.2, 1.05, -0.4], spine: 4 }], [0.5, { leg: 1, L: [-0.1, 1.1, 0.42], R: [0.25, 1.15, -0.4], spine: -7 }], [1, {}]] },
   // at the wheel (the left hand stays on it)
   horn: { d: 0.4, keys: [[0, {}], [0.3, { R: 'horn' }], [0.6, { R: 'horn' }], [1, {}]] },
   dash: { d: 0.8, keys: [[0, {}], [0.35, { R: 'dash', head: 8, hy: -14 }], [0.6, { R: 'dash', head: 8, hy: -14 }], [1, {}]] },
@@ -43,8 +50,9 @@ export const G = {
 };
 // sent over the network by their place in this list: only ever append
 const ORDER = ['throw', 'cock', 'pick', 'put', 'press', 'type', 'card', 'dial', 'drill', 'pry', 'scoop', 'plant', 'hat', 'specs', 'vest', 'draw', 'sling', 'det', 'pay', 'fix', 'vape', 'photo', 'selfie', 'rip', 'horn', 'dash', 'back', 'wave', 'jeer'];
-export const GEST_CODES = ORDER.map((n) => 'g_' + n);
-const BY = new Map(ORDER.map((n) => ['g_' + n, G[n]]));
+const LATER = ['dribble', 'hoopup', 'hoopshot', 'bump', 'spike', 'kick']; // (added after others had joined anim.js's list behind these: append here now)
+export const GEST_CODES = ORDER.map((n) => 'g_' + n), GEST_LATER = LATER.map((n) => 'g_' + n);
+const BY = new Map([...ORDER, ...LATER].map((n) => ['g_' + n, G[n]]));
 export const isGest = (n) => BY.has(n);
 export const gestOf = (n) => BY.get(n);
 const WHEEL = new Set(['g_horn', 'g_dash', 'g_back']);
@@ -72,6 +80,7 @@ export function gestPose(P, a, st) {
     P.root[1] -= 0.46 * dn; P.hips[0] += 12 * dn;
     to(P.thighL, 0, -112, dn); to(P.shinL, 0, 112, dn); to(P.footL, 0, -14, dn); to(P.thighR, 0, -62, dn); to(P.shinR, 0, 122, dn); to(P.footR, 0, 18, dn); to(P.thighL, 2, 8, dn); to(P.thighR, 2, -8, dn);
   }
+  const lg = mix('leg'), la = Math.min(1, Math.abs(lg)); if (la > 0.01) { to(P.thighR, 0, lg > 0 ? -66 : 34, la); to(P.shinR, 0, lg > 0 ? 12 : 82, la); to(P.footR, 0, lg > 0 ? 24 : 10, la); }
   for (let i = 0; i < 2; i++) { // the arm roughly there with the elbow bent (ik.js takes the hand the rest of the way)
     const S = i ? 'R' : 'L', w = (F.a[S] ? 1 - F.u : 0) + (F.b[S] ? F.u : 0); if (w < 0.001 || st.drive) continue;
     const s = i ? -1 : 1, u = i ? P.upper_armR : P.upper_armL, f = i ? P.forearmR : P.forearmL, p = F.u < 0.5 ? F.a[S] || F.b[S] : F.b[S] || F.a[S], back = Array.isArray(p) && p[0] < -0.08, up = !Array.isArray(p) || p[1] > 1.4;

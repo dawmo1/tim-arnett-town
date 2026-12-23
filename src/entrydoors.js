@@ -18,7 +18,7 @@ import { soundEntry } from './sound.js';
 import { addBoxes, removeBoxes, makeBox } from './city/collide.js';
 import { addFloors, removeFloors, floorsOf } from './modelfloors.js';
 
-const NEAR = 130, FAR = 160, REACH = 4.2, MAXS = 3000, MAXG = 700, MAXL = 60;
+const NEAR = 130, FAR = 160, REACH = 6.5, MAXS = 3000, MAXG = 700, MAXL = 60;
 const list = new Map(); // id -> entry
 let scene = null, S = null, G = null, L = null, dirty = false, scanT = 0, seeT = 0, people = () => [];
 const near = []; // the ones built, nearest first
