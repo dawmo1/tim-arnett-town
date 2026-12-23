@@ -38,6 +38,7 @@ import { initFriendsMenu } from './friendsmenu.js'; // I > Friends
 import * as meet from './meetup.js'; // join a friend, the ?join link, a new player's first spot (Phase 7)
 import { UPDATES } from './updates.js';
 import { initLife, updateLife, startle, updateAnimals } from './life.js';
+import { drawAnimals } from './animals.js';
 import { loadAssets, geometryOf } from './assets.js';
 import { animateWheels, setCarLamps, freeCarMesh, initCarEnv, updateCarEnv, carWet, warmCarType, carTypeCount, typeReady, loadRest } from './carmodel.js';
 import { updateOccupants, emptyCar, driverOf } from './occupants.js';
@@ -5957,7 +5958,7 @@ function updateWorldLife(dt, nowMs, t) {
   if (playing && !me.dead) threats.push({ x: me.x, z: me.z, r: me.veh ? 4 : 3.2 });
   for (const r of remotes.values()) threats.push({ x: r.x, z: r.z, r: 3.2 });
   for (const v of vehicles) if (v.speed > 3) threats.push({ x: v.x, z: v.z, r: 3.5 });
-  updateLife(dt, threats, t);
+  updateLife(dt, threats, t, camera.position);
   updateAnimals(dt, playing ? { x: me.veh ? me.veh.x : me.x, z: me.veh ? me.veh.z : me.z } : null, threats, t);
   if (Math.random() < 0.25) {
     const c = camera.position;
@@ -6190,6 +6191,7 @@ function frame(now) {
   bloom.strength = 0.25 + weather.night * 0.55;
   fur.showcase(camera); // (Customize in your place: the camera looks over the room)
   bankHallView(camera.position.x, camera.position.y, camera.position.z); // (the bank hall is drawn only while the camera can see into it)
+  drawAnimals(playing && !(STORY && paused) ? dt : 0, camera, activeQuality); // (their bones: animals.js)
   matrixPass();
   // Low (no bloom) draws straight to the screen, tone mapped in each material's shader, instead of into the composer's
   // buffer and through its clamp and output passes: two full-screen passes fewer for a weak graphics chip

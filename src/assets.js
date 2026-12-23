@@ -35,7 +35,7 @@ function load(file, ok0, fail) {
 }
 
 // a plain binary file from assets/models, through its .gz when the list has one
-async function bytes(file) {
+export async function binary(file) {
   const l = await gzReady, url = `assets/models/${file}`;
   if (l[file]) try { const r = await fetch(url + '.gz'); if (r.ok) return await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(); } catch { /* the plain one */ }
   return (await fetch(url)).arrayBuffer();
@@ -47,7 +47,7 @@ export async function loadAssets(onProgress) {
   let done = 0;
   const total = list.reduce((t, a) => t + (a.kb || 100), 0) || 1;
   await Promise.all(list.map((a) => new Promise((res) => {
-    if (a.folk) { loadFolk(bytes).catch((e) => console.warn('people failed', e)).then(() => { done += a.kb || 100; onProgress?.(done / total); res(); }); return; } // (bodies, clothes and their paint: people/folk.js)
+    if (a.folk) { loadFolk(binary).catch((e) => console.warn('people failed', e)).then(() => { done += a.kb || 100; onProgress?.(done / total); res(); }); return; } // (bodies, clothes and their paint: people/folk.js)
     load(a.file, (g) => {
       store.set(a.name, g);
       done += a.kb || 100; onProgress?.(done / total); res();

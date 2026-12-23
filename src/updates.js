@@ -4,8 +4,9 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
-  { v: '1.1.01', date: '2026-12-23', title: 'New intro, cleaner nights', items: [
+  { v: '1.1.01', date: '2026-12-23', title: 'New intro, new animals, cleaner nights', items: [
     'A brand new intro when the game starts: real shots from around town, then the gold TATV logo slams in.',
+    'Every animal is new: real dog breeds on leashes, cats, squirrels, rabbits, deer, geese, pigeons and farm animals, with fur colors and movement of their own.',
     'Fixed the white squares that flashed on the road and in the air at night, worst in the rain and at speed.',
     'December light strings only hang where there are buildings to hold them up, so none float over streets of houses.',
     'The loading bridge sits in the corner under the logo, moves smoothly, and 100% now means you are in. The spinning circle is gone and the loading pictures hold still.',
