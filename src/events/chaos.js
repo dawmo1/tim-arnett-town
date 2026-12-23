@@ -104,7 +104,7 @@ export default [
     variants: [{ name: 'Biscuit', cash: 80 }, { name: 'Tank', cash: 100 }, { name: 'Noodle', cash: 70 }, { name: 'Bandit', cash: 90 }, { name: 'Mr. Fluffington', cash: 110 }],
     start(ev) {
       const p = spot(60, 140); if (!p) return false;
-      ev.vic = person(ev, 'dog', p.x, p.z, p.h); // a 'dog' walker's dog runs right behind them: the dog chasing its target
+      ev.vic = person(ev, 'dog', p.x, p.z, p.h); ev.vic.dogLoose = true; // a 'dog' walker's dog runs right behind them: the dog chasing its target
       ev.owner = person(ev, pick(['walk', 'elderly', 'office']), p.x - Math.sin(p.h) * 14, p.z - Math.cos(p.h) * 14, p.h);
       ev.h = p.h; ev.x = p.x; ev.z = p.z; ev.goal = `Catch the loose dog, @${ev.V.name}@.`;
       return true;

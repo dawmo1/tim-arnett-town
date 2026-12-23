@@ -32,6 +32,7 @@ import { precipMeshes } from '../precip.js';
 import { puffMesh, setPuffQuality } from '../puffs.js';
 import { bridgeLightMesh } from '../bridgelights.js';
 import { treeWarm } from '../city/trees.js';
+import { animalWarm } from '../animals.js';
 import { warmMats as itemMats } from '../people/item.js';
 import { warmMats as arsenalMats } from '../arsenal.js';
 import { warmMats as airportMats, warmObjects as airportObjects, setQuality as airportQuality } from '../airport/index.js';
@@ -333,6 +334,7 @@ export function prewarmShaders() {
   for (const m of [...interior.warmInst(), ...shopInst(), ...entryInst(), fx.chipMat]) { const im = new THREE.InstancedMesh(geo, m, 1); im.setMatrixAt(0, new THREE.Matrix4()); im.setColorAt(0, col); im.receiveShadow = true; g.add(im); }
   { const im = new THREE.InstancedMesh(geo, warmLobby(), 1); im.setMatrixAt(0, new THREE.Matrix4()); g.add(im); } // (what shows behind a shop's or a casino's doors)
   { const f = propLook('flagpole'); if (f.geo?.attributes.aFl) { const im = new THREE.InstancedMesh(f.geo, f.mat, 1); im.setMatrixAt(0, new THREE.Matrix4().makeScale(0.001, 0.001, 0.001)); im.castShadow = im.receiveShadow = true; g.add(im); } } // (flags in the wind)
+  g.add(...animalWarm()); // (fur and feathers, a leash)
   for (const m of treeWarm()) g.add(m); // (leaves, the far trees' pictures, shrubs)
   for (const m of [...precipMeshes(), puffMesh()]) { const w = new THREE.Mesh(m.geometry.clone(), m.material); w.geometry.instanceCount = 1; w.frustumCulled = false; g.add(w); } // (rain, snow, splashes)
   { const b = bridgeLightMesh(); if (b) { const gg = b.geometry.clone(); gg.setDrawRange(0, 1); const w = new THREE.Points(gg, b.material); w.frustumCulled = false; g.add(w); } } // (the lit bridges)

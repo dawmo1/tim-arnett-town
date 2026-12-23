@@ -10,6 +10,7 @@ import { roleLook, mat } from '../character.js';
 import { angDiff } from '../util.js';
 import { stores } from '../economy.js';
 import { displayName } from '../city/names.js';
+import { makeAnimal } from '../animals.js';
 import * as fx from '../fx.js';
 import { keep, STORY } from '../story/mode.js';
 
@@ -240,44 +241,16 @@ export const PROPS = {
   ramp: [[0x8d8d8d, 4.2, 0.25, 6.2, 0, 0.75, 0, -0.26], [0xffd23f, 4.25, 0.27, 0.35, 0, 1.55, 2.95, -0.26], [0x5f6368, 4.0, 1.6, 0.25, 0, 0.8, 3.0]],
 };
 
-// little animals for the loose-animal events (boxes, like the dogs)
-const CRIT = { // body [w, h, len], legH, neck height, head, color, extra
-  goat: { c: 0xeeeae0, b: [0.35, 0.4, 0.8], leg: 0.45, nk: 0.25, hd: [0.22, 0.25, 0.3], horn: 0x6d5c4a },
-  llama: { c: 0xd9c3a0, b: [0.45, 0.5, 1.0], leg: 0.75, nk: 0.8, hd: [0.22, 0.25, 0.35] },
-  pig: { c: 0xf2b3bd, b: [0.5, 0.45, 0.95], leg: 0.25, nk: 0.0, hd: [0.35, 0.32, 0.3] },
-  sheep: { c: 0xf5f5f0, b: [0.55, 0.5, 0.85], leg: 0.35, nk: 0.1, hd: [0.22, 0.25, 0.28], face: 0x222222 },
-  emu: { c: 0x5d4e3f, b: [0.45, 0.5, 0.6], leg: 0.9, nk: 0.7, hd: [0.13, 0.13, 0.22] },
-  raccoon: { c: 0x6f6f6f, b: [0.28, 0.25, 0.5], leg: 0.15, nk: 0.0, hd: [0.22, 0.2, 0.22], face: 0x222222 },
-  goose: { c: 0xf0f0f0, b: [0.3, 0.3, 0.5], leg: 0.25, nk: 0.45, hd: [0.1, 0.1, 0.2], beak: 0xff8f00 },
-  possum: { c: 0x8f8a86, b: [0.24, 0.22, 0.5], leg: 0.11, nk: 0.0, hd: [0.15, 0.14, 0.22], face: 0xeee8e0, beak: 0xf1a7b5, tail: 0xe9b8bf }, // (story mode, Mission 2)
-};
+// animals for the loose-animal events and the story's possum (the bodies and how they move: src/animals.js)
 export function critter(ev, kind, x, z) {
-  const C = CRIT[kind], g = new THREE.Group(), [bw, bh, bl] = C.b, y0 = C.leg + bh / 2;
-  const part = (c, sx, sy, sz, px, py, pz, parent = g) => { const m = new THREE.Mesh(BOX, mat(c)); m.scale.set(sx, sy, sz); m.position.set(px, py, pz); m.castShadow = true; parent.add(m); return m; };
-  part(C.c, bw, bh, bl, 0, y0, 0);
-  if (C.nk) part(C.c, bw * 0.35, C.nk, bw * 0.35, 0, y0 + bh / 2 + C.nk / 2 - 0.05, bl / 2 - 0.05);
-  const hy = y0 + bh / 2 + C.nk - 0.02;
-  part(C.face || C.c, C.hd[0], C.hd[1], C.hd[2], 0, hy, bl / 2 + C.hd[2] / 2 - 0.05);
-  if (C.horn) { part(C.horn, 0.05, 0.18, 0.05, 0.07, hy + 0.18, bl / 2); part(C.horn, 0.05, 0.18, 0.05, -0.07, hy + 0.18, bl / 2); }
-  if (C.beak) part(C.beak, 0.08, 0.05, kind === 'possum' ? 0.05 : 0.14, 0, hy - 0.02, bl / 2 + C.hd[2] - (kind === 'possum' ? 0.04 : 0));
-  if (C.tail) part(C.tail, 0.035, 0.035, 0.42, 0, y0 - 0.03, -bl / 2 - 0.2);
-  if (kind === 'possum') { part(0x2a2a2a, 0.05, 0.06, 0.02, 0.06, hy + 0.08, bl / 2 + 0.02); part(0x2a2a2a, 0.05, 0.06, 0.02, -0.06, hy + 0.08, bl / 2 + 0.02); part(0x111111, 0.03, 0.03, 0.02, 0.045, hy + 0.02, bl / 2 + C.hd[2] - 0.06); part(0x111111, 0.03, 0.03, 0.02, -0.045, hy + 0.02, bl / 2 + C.hd[2] - 0.06); } // ears, eyes
-  const legs = [];
-  for (const [lx, lz] of [[bw / 3, bl / 3], [-bw / 3, bl / 3], [bw / 3, -bl / 3], [-bw / 3, -bl / 3]]) {
-    if (kind === 'goose' || kind === 'emu') { if (lz < 0) continue; }
-    const leg = new THREE.Group(); leg.position.set(lx, C.leg, kind === 'goose' || kind === 'emu' ? 0 : lz); g.add(leg);
-    part(kind === 'goose' ? 0xff8f00 : kind === 'possum' ? 0x3a3533 : C.face || C.c, 0.07, C.leg, 0.07, 0, -C.leg / 2, 0, leg); legs.push(leg);
-  }
-  g.position.set(x, W.groundHeight(x, z), z);
-  K.ctx.scene.add(g); ev.props.push(g);
-  return { g, x, z, h: Math.random() * 6.28, legs, t: 0, kind };
+  const A = makeAnimal(kind), g = A.g; g.position.set(x, W.groundHeight(x, z), z); K.ctx.scene.add(g); ev.props.push(g);
+  return { g, x, z, h: Math.random() * 6.28, A, t: 0, kind };
 }
 export function stepCritter(c, h, speed, dt) {
   const p = W.pushOutCircle(c.x + Math.sin(h) * speed * dt, c.z + Math.cos(h) * speed * dt, 0.5);
   if (Math.hypot(p.x - c.x, p.z - c.z) < speed * dt * 0.4 || !W.isLand(p.x, p.z)) h += 1.4; else { c.x = p.x; c.z = p.z; }
-  c.h += angDiff(c.h, h) * Math.min(1, dt * 6); c.t += dt * (2 + speed * 3);
-  c.g.position.set(c.x, W.groundHeight(c.x, c.z), c.z); c.g.rotation.y = c.h;
-  c.legs.forEach((l, i) => { l.rotation.x = Math.sin(c.t + (i % 2 ? Math.PI : 0)) * Math.min(0.8, speed * 0.2); });
+  c.h += angDiff(c.h, h) * Math.min(1, dt * 6); c.t += dt;
+  c.g.position.set(c.x, W.groundHeight(c.x, c.z), c.z); c.g.rotation.y = c.h; c.A.act = speed < 0.5 && !c.A.S?.bird ? 'sniff' : 'stand'; c.A.pant = speed > 3 && c.kind !== 'possum' ? 0.5 : 0; c.A.wag = 0.4;
   return h;
 }
 

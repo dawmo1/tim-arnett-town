@@ -25,6 +25,8 @@ import { ragdoll, release, ragPos, standUp } from './ragdoll.js';
 import { signalState } from './traffic.js';
 import { sky } from './daynight.js';
 import { SEASON } from './season.js';
+import { makeDog, stepDog, holdLeash, dogWaits } from './dogs.js';
+import { dropAnimal } from './animals.js';
 import { turfAt, gangLook, gangById, warnLine, GANGS } from './gangs.js';
 import { moveInfo, react as reactHit, push as pushBack } from './combat.js';
 import { spotFor } from './cover.js';
@@ -36,24 +38,6 @@ let scene, ctx = { target: () => null, targetOf: () => null, hitPlayer() {}, sho
 export function setNpcContext(c) { ctx = { ...ctx, ...c }; }
 const pickW = (list) => { let t = 0; for (const [, w] of list) t += w; let x = Math.random() * t; for (const [v, w] of list) { x -= w; if (x <= 0) return v; } return list[0][0]; };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-
-// ---------- dogs ----------
-function makeDog(color) {
-  const g = new THREE.Group();
-  const part = (sx, sy, sz, x, y, z, c = color) => { const m = new THREE.Mesh(boxGeo(sx, sy, sz), mat(c)); m.position.set(x, y, z); m.castShadow = true; g.add(m); return m; };
-  part(0.28, 0.28, 0.7, 0, 0.45, 0);
-  part(0.24, 0.24, 0.3, 0, 0.62, 0.42);
-  part(0.12, 0.1, 0.16, 0, 0.56, 0.62, 0x222222);
-  part(0.06, 0.12, 0.06, 0.08, 0.8, 0.38); part(0.06, 0.12, 0.06, -0.08, 0.8, 0.38);
-  const tail = part(0.06, 0.06, 0.3, 0, 0.6, -0.45);
-  const legs = [];
-  for (const [x, z] of [[0.1, 0.25], [-0.1, 0.25], [0.1, -0.25], [-0.1, -0.25]]) {
-    const leg = new THREE.Group(); leg.position.set(x, 0.32, z); g.add(leg);
-    const m = new THREE.Mesh(boxGeo(0.08, 0.32, 0.08), mat(color)); m.position.y = -0.16; leg.add(m);
-    legs.push(leg);
-  }
-  return { g, legs, tail, t: 0 };
-}
 
 // ---------- looks by role ----------
 const ROLE_LOOK = { office: 'office', worker: 'worker', mail: 'mail', jogger: 'jogger', vendor: 'vendor', student: 'student', shopper: null, bar: 'bar' };
@@ -231,7 +215,7 @@ function buildWalker(role, x, z, h, grp) {
   if (role === 'student') holdProps.backpack(ch);
   if (role === 'mail') holdProps.mailbag(ch);
   if (role === 'elderly') { w.speed = 0.75 + Math.random() * 0.25; if (Math.random() < 0.6) { setProp(ch, 'cane'); w.cane = true; } }
-  if (role === 'dog') { w.dog = makeDog(pick([0x8d6e63, 0xf5f5f5, 0x212121, 0xd7a35a, 0x5d4037])); scene.add(w.dog.g); w.dog.g.position.set(x, w.y, z); }
+  if (role === 'dog') { w.dog = makeDog(Math.random()); scene.add(w.dog.g); w.dog.g.position.set(x, w.y, z); }
   walkers.push(w);
   return w;
 }
@@ -468,7 +452,7 @@ function layBike(w) { // off it: it goes down on its side, and they're on foot f
 export function removeWalker(w) {
   dropBike(w);
   scene.remove(w.ch.g); release(w.ch); disposeCharacter(w.ch);
-  if (w.dog) scene.remove(w.dog.g);
+  if (w.dog) dropAnimal(w.dog.A);
   const i = walkers.indexOf(w); if (i >= 0) walkers.splice(i, 1);
 }
 // for street.js: a small scene put down on purpose at a spot on a street, and someone from a bus stop getting on a bus
@@ -818,7 +802,7 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
     if (w.ch.rag) {
       const p = ragPos(w.ch); w.x = p.x; w.z = p.z; w.y = W.groundHeight(p.x, p.z);
       if (w.dead) { w.dead.x = p.x; w.dead.z = p.z; }
-      w.ch.g.visible = true; if (w.dog) w.dog.g.visible = false;
+      w.ch.g.visible = true; if (w.dog) dogWaits(w, dt);
       continue;
     }
     if (w.yanked > 0 && !w.dead) { // someone's moving them (src/carjack.js); let go of if that stops for any reason
@@ -1117,6 +1101,7 @@ export function updateWalkers(dt, tSec, nowMs, cam) {
 }
 
 let animFrame = 0, animSeq = 0;
+const handV = new THREE.Vector3();
 // one person on screen: full body up close, an instanced stand-in farther away
 function drawWalker(w, cam, speed, pose, dt, nearR) {
     w.np = pose; w.ns = speed; // (what ambnet.js sends: the pose they're in)
@@ -1124,7 +1109,7 @@ function drawWalker(w, cam, speed, pose, dt, nearR) {
     const dcam = cam ? Math.hypot(w.x - cam.x, w.z - cam.z) : 0;
     const far = dcam > nearR && !w.dead;
     w.ch.g.visible = !far;
-    if (w.dog) w.dog.g.visible = !far && !w.dead;
+    if (w.dog) { if (w.dead) dogWaits(w, dt); else stepDog(w, dt, speed, dcam); }
     if (w.cy && far) { w.cy.mesh.visible = !!w.offBike && dcam < 120; w.cy.x = w.x; w.cy.z = w.z; w.cy.h = w.h; }
     if (far) {
       if (dcam < 280) farFolk.put(w, speed, pose, dt);
@@ -1146,18 +1131,7 @@ function drawWalker(w, cam, speed, pose, dt, nearR) {
     const every = w.dead || (ride && dcam < 45) || freeModes.has(w.mode) || w.mode === 'script' ? 1 : behind ? 4 : dcam > 30 ? 2 : 1;
     if (w.animPh === undefined) w.animPh = animSeq++;
     if ((animFrame + w.animPh) % every === 0) { animateCharacter(w.ch, w.animDt, anim); w.animDt = 0; if (ride) afterRide(w.ch); }
-    if (w.dog && !w.dead) {
-      const dg = w.dog, side = 0.8;
-      const tx = w.x - Math.sin(w.h) * 1.1 + Math.cos(w.h) * side, tz = w.z - Math.cos(w.h) * 1.1 - Math.sin(w.h) * side;
-      const dx = tx - dg.g.position.x, dz = tz - dg.g.position.z, dd = Math.hypot(dx, dz);
-      if (dd > 6) dg.g.position.set(tx, 0, tz);
-      else { dg.g.position.x += dx * Math.min(1, dt * 6); dg.g.position.z += dz * Math.min(1, dt * 6); }
-      dg.g.position.y = W.groundHeight(dg.g.position.x, dg.g.position.z);
-      if (dd > 0.05) dg.g.rotation.y = Math.atan2(dx, dz);
-      dg.t += dt * (2 + speed * 3);
-      dg.legs.forEach((l, i) => { l.rotation.x = Math.sin(dg.t + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI : 0)) * Math.min(0.8, speed * 0.2); });
-      dg.tail.rotation.y = Math.sin(dg.t * 3) * 0.5;
-    }
+    if (w.dog && !w.dead && !far && dcam < 40) holdLeash(w, handV);
   }
 
 // ---------- drivers who got out of their cars ----------
@@ -1554,7 +1528,7 @@ function netStep(w, dt, cam, nearR, nowMs, tSec) {
   if (w.ch.rag) {
     const p = ragPos(w.ch); w.x = p.x; w.z = p.z; w.y = W.groundHeight(p.x, p.z);
     if (w.dead) { w.dead.x = p.x; w.dead.z = p.z; }
-    w.ch.g.visible = true; if (w.dog) w.dog.g.visible = false;
+    w.ch.g.visible = true; if (w.dog) dogWaits(w, dt);
     return;
   }
   if (dead) { w.x = w.dead.x; w.z = w.dead.z; }

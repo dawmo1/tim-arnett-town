@@ -14,7 +14,7 @@ let made = 0, kept = 0, saved = 0;
   for (const f of readdirSync(dir)) {
     const p = join(dir, f);
     if (statSync(p).isDirectory()) { walk(p); continue; }
-    if (!f.endsWith('.glb') && !/^folk.*\.bin$/.test(f)) continue; // (folk*.bin: the people, src/people/folk.js)
+    if (!f.endsWith('.glb') && !/^(folk.*|animals)\.bin$/.test(f)) continue; // (folk*.bin: the people, src/people/folk.js; animals.bin: src/animals.js)
     const rel = relative(root, p).split('\\').join('/'), raw = readFileSync(p);
     if (raw.length < 40000) { if (existsSync(p + '.gz')) unlinkSync(p + '.gz'); continue; }
     const sha = createHash('sha1').update(raw).digest('hex');
