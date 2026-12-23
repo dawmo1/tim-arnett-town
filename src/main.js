@@ -5633,7 +5633,6 @@ const heistCtx = { // crew heists: the bank (src/heist.js) and the casino (src/c
 };
 heist.initHeist({ ...heistCtx, otherJob: () => cheist.running() });
 cheist.initCheist({ ...heistCtx, otherJob: () => heist.running() });
-ui.setSchoolZones(() => (net.online && !STORY ? schoolzone.all() : []));
 ui.setTurfSource(() => crews.turfMap(), () => net.online && !STORY && crews.online());
 initDms({ name: () => me.name, got: (uid, name, msg) => { const n = net.players[uid]?.n || name; if (playing) phone.playerText(uid, n, msg); pmsg.add(uid, n, msg, false); if (playing && phone.viewing(uid)) pmsg.read(uid); } }); // texts from other players (src/dms.js); kept in src/pmsg.js for the menu's Messages tab
 // Uncle Dale's alien easter egg (src/daleegg.js): his site's visitor counter, the landing site, the aliens, the raygun

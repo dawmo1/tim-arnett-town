@@ -459,13 +459,6 @@ export function setTurfs(list) { turfs = list; }
 // flashing blue / red circle on the minimap and the pause map, like GTA's. Drawn in world units under the blips.
 let search = null;
 export function setSearchArea(a) { search = a && Number.isFinite(a.x) && Number.isFinite(a.r) ? a : null; }
-// school zones (schoolzone.js): quiet amber circles, no weapons inside
-let schools = null;
-export function setSchoolZones(fn) { schools = fn; }
-function drawSchools(c, lineW, x0, z0, x1, z1) {
-  if (!schools) return; c.lineWidth = lineW; c.fillStyle = 'rgba(255, 201, 74, .14)'; c.strokeStyle = 'rgba(255, 201, 74, .8)';
-  for (const s of schools()) { if (s.x + s.r < x0 || s.x - s.r > x1 || s.z + s.r < z0 || s.z - s.r > z1) continue; c.beginPath(); c.arc(s.x, s.z, s.r, 0, Math.PI * 2); c.fill(); c.stroke(); }
-}
 function drawSearch(c, lineW) {
   if (!search) return;
   const t = performance.now() / 1000, red = Math.floor(t * 2) % 2, a = 0.16 + 0.1 * Math.abs(Math.sin(t * Math.PI));
@@ -664,7 +657,6 @@ export function drawMinimap(view, me, blips, zoom = 1, cones = null, waypoint = 
   const L = mapLayer(view, Math.hypot(Wd / 2, Ht * CY) / ppm, ppm), half = L.size / 2 / L.ppm;
   mm.drawImage(L.cv, L.x - half, L.z - half, half * 2, half * 2);
   drawTurfs(mm, 2 / ppm);
-  drawSchools(mm, 1.6 / ppm, view.x - 700, view.z - 700, view.x + 700, view.z + 700);
   drawSearch(mm, 2 / ppm);
   drawRoute(mm, route, ppm);
   mm.restore();
@@ -846,7 +838,6 @@ export function drawBigMap(me, blips, waypoint, route) {
   drawRegions(bm, s);
   if (s > 0.45) drawVectors(bm, big.cx, big.cz, Math.hypot(Wd, Ht) / s * 0.55, s);
   drawTurfs(bm, 2 / s);
-  drawSchools(bm, 1.4 / s, big.cx - big.w / 2 / s, big.cz - big.h / 2 / s, big.cx + big.w / 2 / s, big.cz + big.h / 2 / s);
   drawSearch(bm, 2 / s);
   drawRoute(bm, route, s);
   bm.restore();

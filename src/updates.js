@@ -4,6 +4,9 @@
 // a short title, a few bullets. UPDATES[0].v is the game's version (Settings footer, version.json).
 // Keep it player-facing: what you can now do or what got fixed, never file names or code.
 export const UPDATES = [
+  { v: '1.1.02', date: '2026-12-23', title: 'Cleaner map', items: [
+    'The yellow school circles are off the map and the minimap. School zones still work: no weapons inside, and you get a message when you walk into one.',
+  ] },
   { v: '1.1.01', date: '2026-12-23', title: 'New intro, new animals, cleaner nights', items: [
     'A brand new intro when the game starts: real shots from around town, then the gold TATV logo slams in.',
     'Every animal is new: real dog breeds on leashes, cats, squirrels, rabbits, deer, geese, pigeons and farm animals, with fur colors and movement of their own.',

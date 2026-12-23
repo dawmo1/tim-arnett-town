@@ -1,4 +1,4 @@
-// School zones (Dain, 2026-12-22): a little circle round every school on both maps. Inside one nobody can hold or fire a
+// School zones (Dain, 2026-12-22): a little circle round every school (not drawn on the maps: Dain, 2026-12-23, it cluttered them). Inside one nobody can hold or fire a
 // weapon (fists only), and the clocks of a contract on you and of combat logging stand still. Online only.
 // Schools are the real ones on the map (OpenStreetMap); offices and the like that only belong to a school are left out.
 import * as W from './world.js';
